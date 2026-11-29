@@ -1,0 +1,684 @@
+(function kaipokeTenki() {
+  if (window.__kpTenki) { window.__kpTenki.close(); return; }
+  var last = null, marked = [];
+  var FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif';
+  var panel = document.createElement('div');
+  // 窓の形・見出し・ボタンは、3つのアプリで同じにしている（色だけ違う）
+  panel.style.cssText = 'position:fixed;top:16px;right:16px;width:350px;max-height:88vh;overflow:auto;z-index:2147483647;background:rgba(255,255,255,.92);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);color:#1d1d1f;border:1px solid rgba(0,0,0,.08);border-radius:22px;padding:16px;box-sizing:border-box;font:14px/1.55 ' + FONT + ';letter-spacing:.01em;box-shadow:0 20px 60px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.06);text-align:left;';
+
+  function el(tag, css, text) {
+    var e = document.createElement(tag);
+    if (css) e.style.cssText = css;
+    if (text) e.textContent = text;
+    return e;
+  }
+  var btnCss = 'display:block;width:100%;margin:8px 0 0;padding:10px 12px;border:0;border-radius:12px;background:#f5f5f7;color:#1d1d1f;box-shadow:none;font:inherit;text-align:left;cursor:pointer;';
+  var mainCss = 'background:#248a3d;color:#fff;text-align:center;font-weight:600;border-radius:980px;box-shadow:0 6px 16px rgba(36,138,61,.28);padding:11px 12px;';
+  var toolCss = 'flex:1;border:0;border-radius:12px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;background:#f5f5f7;color:#1d1d1f;text-align:center;';
+  var roundCss = 'flex:none;border:none;background:#e8e8ed;width:28px;height:28px;border-radius:50%;font-size:14px;line-height:28px;padding:0;cursor:pointer;color:#6e6e73;';
+
+  // ---- 窓を動かす・たたむ（3つのアプリで同じ動き） ----
+  function setupWindow(head, foldBtn, posKey, onFold) {
+    function place(x, y) {
+      x = Math.max(0, Math.min(x, window.innerWidth - 120));
+      y = Math.max(0, Math.min(y, window.innerHeight - 48));
+      panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.style.right = 'auto';
+    }
+    try { var p = JSON.parse(localStorage.getItem(posKey) || 'null'); if (p && typeof p.x === 'number') place(p.x, p.y); } catch (e) {}
+    head.style.cursor = 'grab'; head.style.userSelect = 'none';
+    head.title = 'つかんで動かせます（ダブルクリックで右上に戻ります）';
+    head.addEventListener('mousedown', function (e) {
+      if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
+      e.preventDefault();
+      var r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      // カイポケの中の枠の上でも動かせるように、動かしている間だけ透明な板をかぶせる
+      var cover = el('div', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483646;cursor:grabbing;');
+      document.body.appendChild(cover);
+      function mv(ev) { place(ev.clientX - dx, ev.clientY - dy); }
+      function up() {
+        cover.remove();
+        document.removeEventListener('mousemove', mv, true);
+        document.removeEventListener('mouseup', up, true);
+        try { localStorage.setItem(posKey, JSON.stringify({ x: parseFloat(panel.style.left), y: parseFloat(panel.style.top) })); } catch (e2) {}
+      }
+      document.addEventListener('mousemove', mv, true);
+      document.addEventListener('mouseup', up, true);
+    });
+    head.addEventListener('dblclick', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
+      panel.style.left = 'auto'; panel.style.top = '16px'; panel.style.right = '16px';
+      try { localStorage.removeItem(posKey); } catch (e2) {}
+    });
+    var folded = false, gap = head.style.marginBottom;
+    foldBtn.title = '小さくたたむ';
+    foldBtn.onmousedown = function (e) { e.preventDefault(); };
+    foldBtn.onclick = function () {
+      folded = !folded;
+      [].forEach.call(panel.children, function (c) {
+        if (c === head) return;
+        if (folded) { c.__kpDisp = c.style.display; c.style.display = 'none'; }
+        else c.style.display = c.__kpDisp || '';
+      });
+      head.style.marginBottom = folded ? '0' : gap;
+      foldBtn.textContent = folded ? '+' : '–';
+      foldBtn.title = folded ? '広げる' : '小さくたたむ';
+      if (onFold) onFold(folded);
+    };
+  }
+
+  function docs() {
+    var ds = [];
+    (function walk(w) {
+      try { if (w.document && w.document.body) ds.push(w.document); } catch (e) { return; }
+      for (var i = 0; i < w.frames.length; i++) walk(w.frames[i]);
+    })(window);
+    return ds;
+  }
+  function isField(t) {
+    if (!t || panel.contains(t)) return false;
+    if (t.tagName === 'TEXTAREA') return true;
+    if (t.tagName === 'INPUT' && /^(text|search|)$/i.test(t.type)) return true;
+    return !!t.isContentEditable;
+  }
+  function onFocus(e) { if (isField(e.target)) last = e.target; }
+  // Esc で閉じる（日本語入力の変換を Esc で取り消したときは閉じない）
+  function onKey(e) { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) window.__kpTenki.close(); }
+  var allDocs = docs();
+  allDocs.forEach(function (d) { d.addEventListener('focusin', onFocus, true); d.addEventListener('keydown', onKey, true); });
+
+  // 元に戻すための記録（アプリが入れる前の中身）と、文字数チェックで赤くした欄
+  var history = [], flagged = [], currentItems = [];
+  window.__kpTenki = {
+    close: function () {
+      panel.remove();
+      marked.concat(flagged).forEach(function (f) { f.style.outline = ''; f.style.outlineOffset = ''; });
+      history.forEach(function (h) { h.f.removeEventListener('input', onEdit); });
+      allDocs.forEach(function (d) { d.removeEventListener('focusin', onFocus, true); d.removeEventListener('keydown', onKey, true); });
+      window.__kpTenki = null;
+    }
+  };
+
+  var head = el('div', 'display:flex;align-items:center;gap:8px;margin-bottom:12px;');
+  head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
+  var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+  ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.2'));
+  head.appendChild(ttl);
+  var foldBtn = el('button', roundCss, '–');
+  var close = el('button', roundCss, '×');
+  close.title = '閉じる';
+  close.onclick = function () { window.__kpTenki.close(); };
+  head.appendChild(foldBtn);
+  head.appendChild(close);
+  panel.appendChild(head);
+  setupWindow(head, foldBtn, 'kaipoke-pos-tenki');
+
+  // 入れた数（例：9 / 10 項目を入れました）
+  var summary = el('div', 'margin:0 0 2px;');
+  var sumNum = el('span', 'font-size:26px;font-weight:700;letter-spacing:-.02em;');
+  var sumText = el('span', 'font-size:13px;color:#6e6e73;margin-left:4px;');
+  summary.appendChild(sumNum); summary.appendChild(sumText);
+  summary.style.display = 'none';
+  panel.appendChild(summary);
+  var status = el('div', 'margin:0 0 10px;font-size:13px;line-height:1.6;color:#6e6e73;white-space:pre-wrap;', 'コピーした文章を読み取っています…');
+  panel.appendChild(status);
+  var input = el('textarea', 'width:100%;height:84px;box-sizing:border-box;font:inherit;border:1px solid #d2d2d7;border-radius:12px;padding:10px 12px;background:#fff;outline-color:#248a3d;resize:vertical;');
+  panel.appendChild(input);
+  var load = el('button', btnCss + mainCss, '読み込む');
+  panel.appendChild(load);
+  // 長すぎる欄があるときだけ出す（赤）
+  var overBox = el('div', 'display:none;margin:0 0 8px;padding:8px 12px;background:#fff2f0;color:#d70015;border-radius:12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;');
+  panel.appendChild(overBox);
+  // この画面に入らなかった項目があるときだけ出す（灰色の小さな文字）
+  var missBox = el('div', 'display:none;margin:0 0 4px;font-size:12px;line-height:1.6;color:#6e6e73;');
+  panel.appendChild(missBox);
+
+  function parse(text) {
+    var items = [];
+    text.split('@@@').forEach(function (block) {
+      block = block.trim();
+      var i = block.indexOf('|||');
+      if (!block || i < 0) return;
+      var name = block.slice(0, i).trim();
+      if (name) items.push({ name: name, body: block.slice(i + 3).trim() });
+    });
+    return items;
+  }
+
+  function norm(s) { return (s || '').replace(/[\s　・･·.\-‐－:：、，,。（）()「」【】]/g, ''); }
+
+  // 見出しと項目名の似ている度合い（完全一致 3、一方が他方を含む 2〜3、それ以外は2文字ずつの一致率 0〜1）
+  function similarity(a, b) {
+    if (a === b) return 3;
+    if (a.length >= 2 && b.length >= 2 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) return 2 + Math.min(a.length, b.length) / Math.max(a.length, b.length);
+    var x = [], y = [], m = 0;
+    for (var i = 0; i < a.length - 1; i++) x.push(a.substr(i, 2));
+    for (var j = 0; j < b.length - 1; j++) y.push(b.substr(j, 2));
+    if (!x.length || !y.length) return 0;
+    x.forEach(function (g) { var k = y.indexOf(g); if (k >= 0) { m++; y.splice(k, 1); } });
+    return 2 * m / (a.length - 1 + b.length - 1);
+  }
+
+  // 項目名に一番似ている見出し（または目標の文）を探し、その下か右にある、まだ使っていない入力欄を返す
+  // 今回のAIの出力に出てくる項目名（似ている見出しを探すときに、ほかの項目の見出しを横取りしないため）
+  var itemKeys = [];
+
+  function fieldsFor(name, used) {
+    var key = norm(name);
+    if (!key) return [];
+    var q = name.match(/[（(]([^）)]+)[）)]\s*$/), colMode = null;
+    if (q && /備考|回数|品目|内容/.test(q[1])) colMode = 'last';
+    else if (q && /事業所|サービス名|項目/.test(q[1])) colMode = 'first';
+    var heads = [];
+    var FIELD = 'textarea,input[type=text],input:not([type])';
+    allDocs.forEach(function (d) {
+      [].forEach.call(d.querySelectorAll('th,td,label,div,span'), function (c) {
+        if (c.closest('[data-kp-panel]')) return;
+        var inner = c.querySelectorAll(FIELD), direct = null, raw = c.textContent;
+        if (c.querySelector('select,input[type=radio],input[type=checkbox]') && !inner.length) return;
+        if (inner.length > 1) return;
+        if (inner.length === 1) {
+          // 見出しの文字と入力欄が同じ枠に入っている場合は、その欄に直接入れる
+          direct = inner[0];
+          if (used.indexOf(direct) >= 0 || !direct.getBoundingClientRect().width) return;
+          raw = raw.replace(direct.textContent, '');
+        }
+        var t = norm(raw);
+        if (!t || t.length > 120) return;
+        var s = similarity(t, key);
+        // 項目名か見出しが短い（「目標」など）ときは完全一致のときだけ使う
+        // （「目標」が「目標とする生活」や「課題に対する目標と…」と取り違えられないように）
+        if (s < 3 && Math.min(key.length, t.length) < 4) return;
+        // 似ているだけの見出しが、ほかの項目の見出しそのものなら使わない
+        // （例：「具体策についての本人・家族の意向」を「本人・家族の意欲・意向」の欄に入れない）
+        if (s < 3 && itemKeys.indexOf(t) >= 0) return;
+        if (s >= 0.5) heads.push({ c: c, s: s, direct: direct });
+      });
+      // 枠に入っていない見出しの文字（例：【健康状態について：…】）も見出しとして扱う
+      var walker = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT, null, false), node;
+      while ((node = walker.nextNode())) {
+        var pe = node.parentElement;
+        if (!pe || pe.closest('[data-kp-panel]') || /^(TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(pe.tagName)) continue;
+        var t2 = norm(node.data);
+        if (!t2 || t2.length > 120) continue;
+        var s2 = similarity(t2, key);
+        if (s2 < 3 && Math.min(key.length, t2.length) < 4) continue;
+        if (s2 < 0.5) continue;
+        if (s2 < 3 && itemKeys.indexOf(t2) >= 0) continue;
+        // 表のマスの中の文字なら、マス全体の位置を使う（見出しが2行に分かれていても右の欄を見つけられるように）
+        var cell = pe.closest('td,th');
+        var rect;
+        if (cell && !cell.querySelector(FIELD)) rect = cell.getBoundingClientRect();
+        else { var range = d.createRange(); range.selectNodeContents(node); rect = range.getBoundingClientRect(); }
+        heads.push({ c: pe, s: s2, rect: rect });
+      }
+    });
+    // 近くに入力欄が1つもない文字（説明文や飾りの中の言葉）は、見出しとして扱わない
+    heads = heads.filter(function (h) {
+      if (h.direct) return true;
+      var s = h.c.closest('table') || h.c.parentElement;
+      for (var k = 0; k < 4 && s && !s.querySelector('textarea,input'); k++) s = s.parentElement;
+      if (!s || s === s.ownerDocument.body || s === s.ownerDocument.documentElement) return false;
+      // 見出しのすぐ近く（縦に300ピクセル以内）に入力欄があるか
+      var r = h.rect || h.c.getBoundingClientRect();
+      return [].some.call(s.querySelectorAll('textarea,input[type=text],input:not([type])'), function (f) {
+        var q = f.getBoundingClientRect();
+        if (!q.width) return false;
+        var gap = Math.max(0, q.top - r.bottom, r.top - q.bottom);
+        return gap < 300;
+      });
+    });
+    heads.sort(function (a, b) { return b.s - a.s; });
+    // 完全に同じ見出しがあるときは、似ているだけの見出し（例：短期目標に対する長期目標）は使わない
+    if (heads.length && heads[0].s === 3) heads = heads.filter(function (x) { return x.s === 3; });
+    for (var h = 0; h < heads.length; h++) {
+      if (heads[h].direct) return [heads[h].direct];
+      var hd = heads[h].c, r = heads[h].rect || hd.getBoundingClientRect();
+      if (!r.width) continue;
+      var scope = hd.closest('table') || hd.parentElement;
+      for (var k = 0; k < 4 && scope && !scope.querySelector('textarea,input'); k++) scope = scope.parentElement;
+      if (!scope) continue;
+      var every = [].filter.call(scope.querySelectorAll('textarea,input[type=text],input:not([type])'), function (f) {
+        return f.getBoundingClientRect().width > 0;
+      });
+      var all = every.filter(function (f) { return used.indexOf(f) < 0; });
+      // 見出しが上にある表（列の見出し）
+      var isBelow = function (f) {
+        var q = f.getBoundingClientRect(), cx = q.left + q.width / 2;
+        return q.top >= r.bottom - 4 && cx >= r.left && cx <= r.right;
+      };
+      var below = all.filter(isBelow);
+      below.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      // 見出しが左にある表（行の見出し・目標の文）
+      var isRight = function (f) {
+        var q = f.getBoundingClientRect(), cy = q.top + q.height / 2;
+        return q.left >= r.right - 4 && cy >= r.top && cy <= r.bottom;
+      };
+      var right = all.filter(isRight);
+      right.sort(function (a, b) { return a.getBoundingClientRect().left - b.getBoundingClientRect().left; });
+      // 項目名の（ ）の中で、入れる列を決める（例：本人・家族の満足度（事業所名）→ 左の列、（備考）→ 右の列）
+      // 縦に長い見出しの右に、左の列と右の列が並んでいるとき、行ごとに組で入るようにする
+      if (right.length && colMode) {
+        var lefts = right.map(function (f) { return f.getBoundingClientRect().left; });
+        var target = colMode === 'first' ? Math.min.apply(null, lefts) : Math.max.apply(null, lefts);
+        right = right.filter(function (f) { return Math.abs(f.getBoundingClientRect().left - target) < 30; });
+        right.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      }
+      // 同じ行の右に欄があれば、それを優先する（目標の行の下にある別の欄を拾わないため）
+      if (right.length) return right;
+      // 見出しのすぐ下に接している欄（見出しより横に長い欄でも）を最優先にする
+      // （例：【健康状態について：…】の下の横長の欄。真ん中で判断すると、その下の表の欄を選んでしまう）
+      var touching = all.filter(function (f) {
+        var q = f.getBoundingClientRect();
+        return q.top >= r.bottom - 4 && q.top - r.bottom < 40 && q.left < r.right && q.right > r.left;
+      });
+      touching.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      if (touching.length && (!below.length || touching[0].getBoundingClientRect().top < below[0].getBoundingClientRect().top - 2)) {
+        return [touching[0]].concat(below);
+      }
+      if (below.length) return below;
+      // ここから先は、右にも下にも欄が1つもない見出しだけ（使い終わった見出しが別の欄を拾わないように）
+      if (every.some(isRight) || every.some(isBelow)) continue;
+      // 見出しが横に長い欄の左上に小さく書かれている場合：見出しのすぐ下で、見出しと横位置が重なる欄
+      var near = all.filter(function (f) {
+        var q = f.getBoundingClientRect();
+        return q.top >= r.bottom - 4 && q.top - r.bottom < 80 && q.left < r.right && q.right > r.left;
+      });
+      near.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      if (near.length) return [near[0]];
+    }
+    return [];
+  }
+
+  // ---- 評価のドロップダウン（プラン実践状況・目標達成状況） ----
+  // 項目名と同じ見出しの列にある、まだ使っていないドロップダウンを上から順に返す
+  function selectsFor(name, usedSel) {
+    var key = norm(name), out = [];
+    if (!key || key.length < 4) return out;
+    allDocs.forEach(function (d) {
+      [].forEach.call(d.querySelectorAll('th,td,div,span'), function (c) {
+        if (out.length || c.closest('[data-kp-panel]') || c.querySelector('select,textarea,input')) return;
+        var t = norm(c.textContent);
+        if (!t || t.length > 20) return;
+        var sim = similarity(t, key);
+        // 「評価」のような短い見出しを「総合評価」と取り違えないように、短い見出しは完全一致だけ
+        if (sim < 3 && Math.min(t.length, key.length) < 4) return;
+        if (sim < 0.6) return;
+        var r = c.getBoundingClientRect();
+        if (!r.width) return;
+        var scope = c.closest('table') || c.parentElement;
+        for (var k = 0; k < 4 && scope && !scope.querySelector('select'); k++) scope = scope.parentElement;
+        if (!scope) return;
+        var sels = [].filter.call(scope.querySelectorAll('select'), function (sl) {
+          var qr = sl.getBoundingClientRect(), cx = qr.left + qr.width / 2;
+          return qr.width > 0 && qr.top >= r.bottom - 4 && cx >= r.left && cx <= r.right && usedSel.indexOf(sl) < 0;
+        });
+        sels.sort(function (x, y) { return x.getBoundingClientRect().top - y.getBoundingClientRect().top; });
+        out = sels;
+      });
+    });
+    return out;
+  }
+  // 見出しの文字（例：利用者の変化（利用者自身））が書かれている行
+  function rowByLabel(base) {
+    var found = null;
+    allDocs.forEach(function (d) {
+      [].forEach.call(d.querySelectorAll('td,th'), function (c) {
+        if (found || c.closest('[data-kp-panel]') || c.querySelector('select,textarea,input')) return;
+        if (norm(c.textContent) === base) found = c.closest('tr');
+      });
+    });
+    return found;
+  }
+  // AIの言葉（「実施」「達成」など）と同じ選択肢
+  function optionFor(sel, body) {
+    var b = norm(body);
+    return [].filter.call(sel.options, function (o) { return norm(o.text) === b; })[0] || null;
+  }
+  function isBlankChoice(body) { return /^[\-－ー―—‐]?$/.test((body || '').trim()); }
+  // 「特記事項なし」などだけのときは入れない（欄は空のまま）
+  var SKIP_RE = /^(特記事項なし|特記なし|特になし|なし|該当なし|記載なし)[。．.]?$/;
+
+  // カイポケが受け付けない文字を、Windows で入力したときと同じ文字に置き換える
+  // （AIは「〜」を U+301C で出すが、カイポケは Windows の「～」U+FF5E しか受け付けない）
+  var FIX = { '〜': '～', '−': '－', '—': '―', '‖': '∥', '¢': '￠', '£': '￡', '¬': '￢' };
+  function fixChars(text) { return text.replace(/[〜−—‖¢£¬]/g, function (c) { return FIX[c]; }); }
+
+  function setValue(f, text) {
+    if (f.tagName === 'SELECT') {
+      var w0 = f.ownerDocument.defaultView;
+      f.value = text;
+      ['input', 'change'].forEach(function (t) { f.dispatchEvent(new w0.Event(t, { bubbles: true })); });
+      return;
+    }
+    if (f.isContentEditable) {
+      f.focus();
+      f.ownerDocument.execCommand('selectAll', false, null);
+      f.ownerDocument.execCommand('insertText', false, text);
+    } else {
+      var win = f.ownerDocument.defaultView;
+      var proto = f.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(f, text);
+      ['input', 'change', 'keyup', 'blur'].forEach(function (t) { f.dispatchEvent(new win.Event(t, { bubbles: true })); });
+    }
+  }
+  function put(f, text) {
+    text = fixChars(text);
+    // 元に戻すために、最初に入れる前の中身を覚えておく
+    if (!history.some(function (h) { return h.f === f; })) {
+      history.push({ f: f, prev: valueOf(f) });
+      f.addEventListener('input', onEdit);
+    }
+    setValue(f, text);
+    if (marked.indexOf(f) < 0) marked.push(f);
+    paintLimit(f);
+    refreshTools();
+  }
+
+  function putSelect(sel, opt) {
+    if (!history.some(function (h) { return h.f === sel; })) history.push({ f: sel, prev: sel.value });
+    setValue(sel, opt.value);
+    if (marked.indexOf(sel) < 0) marked.push(sel);
+    paintLimit(sel);
+    refreshTools();
+  }
+
+  // ---- 文字数チェック ----
+  // 欄のそばにある「最大2行(幅全角30文字)」「最大500文字」などを読み取る（ほかの欄の表示を拾わないよう、その欄だけを含む所まで）
+  function limitOf(f) {
+    for (var e = f.parentElement, k = 0; e && k < 4; e = e.parentElement, k++) {
+      if (e.querySelectorAll('textarea,input[type=text],input:not([type])').length > 1) break;
+      var s = (e.textContent || '').normalize('NFKC');
+      var m = s.match(/最大\s*(\d+)\s*行\s*[(（]?\s*幅?\s*全角\s*(\d+)\s*文字/);
+      if (m) return { lines: +m[1], width: +m[2] };
+      var m2 = s.match(/最大\s*(\d+)\s*文字/);
+      if (m2) return { chars: +m2[1] };
+    }
+    return null;
+  }
+  // 何行になるか（全角1文字＝1、半角＝0.5 として、幅で折り返して数える）
+  function rowsOf(v, width) {
+    if (!v) return 0;
+    var rows = 0;
+    v.split(/\r?\n/).forEach(function (line) {
+      var w = 0;
+      Array.from(line).forEach(function (c) { w += /[\x20-\x7E｡-ﾟ]/.test(c) ? 0.5 : 1; });
+      rows += Math.max(1, Math.ceil(w / width));
+    });
+    return rows;
+  }
+  function measure(f, lim) {
+    var v = valueOf(f) || '', chars = Array.from(v);
+    if (lim.chars) {
+      var over = chars.length > lim.chars;
+      return { n: chars.length, over: over, cut: over ? chars.length - lim.chars : 0, text: chars.length + '文字／最大' + lim.chars + '文字' };
+    }
+    var rows = rowsOf(v, lim.width), cut = 0;
+    // 長すぎるときは、後ろから何文字けずれば収まるかを数える
+    if (rows > lim.lines) {
+      var rest = chars.slice();
+      while (rest.length && rowsOf(rest.join(''), lim.width) > lim.lines) { rest.pop(); cut++; }
+    }
+    return { n: rows, over: rows > lim.lines, cut: cut, text: rows + '行／最大' + lim.lines + '行' };
+  }
+  function overText(r) { return r.text + (r.cut ? '（あと' + r.cut + '文字けずる）' : ''); }
+  // 長すぎる欄は赤い枠、ほかはアプリが入れた欄なら緑の枠
+  function paintLimit(f) {
+    if (f.tagName === 'SELECT') { if (marked.indexOf(f) >= 0) { f.style.outline = '2px solid #34c759'; f.style.outlineOffset = '1px'; } return null; }
+    var lim = limitOf(f), r = lim ? measure(f, lim) : null;
+    if (r && r.over) {
+      f.style.outline = '2.5px solid #ff3b30'; f.style.outlineOffset = '1px';
+      if (flagged.indexOf(f) < 0) flagged.push(f);
+    } else if (marked.indexOf(f) >= 0) {
+      f.style.outline = '2px solid #34c759'; f.style.outlineOffset = '1px';
+    } else if (flagged.indexOf(f) >= 0) {
+      f.style.outline = ''; f.style.outlineOffset = '';
+    }
+    return r;
+  }
+  function onEdit(e) {
+    paintLimit(e.target);
+    renderOver();
+  }
+  function overList(fields) {
+    var out = [];
+    fields.forEach(function (f) { var r = paintLimit(f); if (r && r.over) out.push({ f: f, r: r }); });
+    return out;
+  }
+
+  function copy(text) {
+    try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () {}); } catch (e) {}
+  }
+  function valueOf(f) { return f.isContentEditable ? f.textContent : f.value; }
+  // 欄の所まで画面を動かし、少しの間 青く光らせる（そのまま書き直せるように、カーソルも置く）
+  function showField(f) {
+    f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    try { f.focus({ preventScroll: true }); } catch (e) {}
+    f.style.outline = '3px solid #0a84ff'; f.style.outlineOffset = '2px';
+    f.style.boxShadow = '0 0 0 7px rgba(10,132,255,.22)';
+    clearTimeout(f.__kpGlow);
+    f.__kpGlow = setTimeout(function () {
+      f.style.boxShadow = ''; f.style.outline = ''; f.style.outlineOffset = '';
+      paintLimit(f);
+    }, 1600);
+  }
+
+  function run(text) {
+    var items = parse(text);
+    if (!items.length) {
+      input.style.display = ''; load.style.display = '';
+      status.textContent = '項目が見つかりません。AIの出力が「@@@項目名|||」の形になっているか確認してください。\n下の枠に貼り付けて（Ctrl+V）「読み込む」を押すこともできます。';
+      return;
+    }
+    input.style.display = 'none';
+    load.style.display = 'none';
+
+    // 自動で入れる先を決める（同じ項目名が2回目なら、まだ使っていない次の欄）
+    itemKeys = items.map(function (it) { return norm(it.name); });
+    var used = [], usedSel = [];
+    items.forEach(function (it, idx) {
+      it.done = false; it.field = null; it.sel = null;
+      it.skip = SKIP_RE.test(it.body.trim());
+      // 「（評価）」の項目は、同じ行のドロップダウンを選ぶ
+      // 例：本人・家族の満足度（評価）→ その前の事業所名・備考と同じ行、利用者の変化（利用者自身・評価）→ その行
+      var ev = it.name.match(/^(.*?)[（(]([^）)]*)評価[）)]\s*$/);
+      if (ev) {
+        var inner = ev[2].replace(/[・、\s]+$/, '');
+        var baseName = ev[1] + (inner ? '（' + inner + '）' : ''), base = norm(baseName);
+        var anchor = null;
+        for (var j = idx - 1; j >= 0; j--) { if (items[j].field && norm(items[j].name).indexOf(base) === 0) { anchor = items[j].field; break; } }
+        var row = anchor && anchor.closest('tr');
+        if (!row) row = rowByLabel(base);
+        var rs = row ? [].filter.call(row.querySelectorAll('select'), function (sl) { return usedSel.indexOf(sl) < 0 && sl.getBoundingClientRect().width > 0; })[0] : null;
+        if (rs && (isBlankChoice(it.body) || optionFor(rs, it.body))) {
+          usedSel.push(rs);
+          if (isBlankChoice(it.body)) { it.skip = true; return; }
+          it.opt = optionFor(rs, it.body); it.sel = rs;
+        }
+        return;
+      }
+      // 評価（「実施」「達成」など）は、同じ見出しの列のドロップダウンを選ぶ
+      var sels = it.body.trim().length <= 10 ? selectsFor(it.name, usedSel) : [];
+      // 選択肢にある言葉（または「-」）のときだけドロップダウンとして扱う。そうでなければ文章の欄を探す
+      if (sels.length && (isBlankChoice(it.body) || optionFor(sels[0], it.body))) {
+        usedSel.push(sels[0]);
+        if (isBlankChoice(it.body)) { it.skip = true; return; }
+        it.opt = optionFor(sels[0], it.body);
+        it.sel = sels[0];
+        return;
+      }
+      // 「特記事項なし」で入れない項目も、欄は使ったことにする（後ろの項目の順番がずれないように）
+      it.field = fieldsFor(it.name, used)[0] || null;
+      if (it.field) used.push(it.field);
+    });
+    var targets = items.filter(function (it) { return !it.skip && (it.field || it.sel); });
+    var filled = targets.filter(function (it) {
+      if (it.sel) return it.sel.selectedIndex > 0 && it.sel.value !== it.opt.value;
+      var v = valueOf(it.field); return v && v.trim() && v !== fixChars(it.body);
+    });
+    if (filled.length && !confirm('すでに文字が入っている欄が ' + filled.length + ' 個あります。AIの文章で置き換えますか？\n（キャンセルすると、空の欄にだけ入れます）')) {
+      targets = targets.filter(function (it) { return filled.indexOf(it) < 0; });
+    }
+    items.forEach(function (it) {
+      if (it.skip) return;
+      if (targets.indexOf(it) >= 0) {
+        if (it.sel) putSelect(it.sel, it.opt); else put(it.field, it.body);
+        it.done = true;
+      } else { it.field = null; it.sel = null; }
+    });
+    currentItems = items;
+    render();
+    status.textContent = '確かめてから、カイポケで保存してください';
+  }
+
+  // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
+  function render() { renderSummary(); renderOver(); renderMiss(); }
+  function wanted() { return currentItems.filter(function (it) { return !it.skip; }); }
+  function renderSummary() {
+    var want = wanted(), done = want.filter(function (it) { return it.done; });
+    summary.style.display = '';
+    sumNum.textContent = done.length;
+    sumText.textContent = '/ ' + want.length + ' 項目を入れました';
+  }
+  function renderOver() {
+    var lines = [];
+    currentItems.forEach(function (it) {
+      if (!it.done || !it.field) return;
+      var lim = limitOf(it.field), r = lim && measure(it.field, lim);
+      paintLimit(it.field);
+      if (r && r.over) lines.push('・' + it.name + '：' + (r.cut ? 'あと' + r.cut + '文字けずる' : r.text));
+    });
+    overBox.style.display = lines.length ? '' : 'none';
+    overBox.textContent = lines.length ? '⚠ 長すぎる欄があります（赤い枠）\n' + lines.slice(0, 5).join('\n') + (lines.length > 5 ? '\n…ほか' : '') : '';
+  }
+  function renderMiss() {
+    missBox.textContent = '';
+    var rest = wanted().filter(function (it) { return !it.done; });
+    missBox.style.display = rest.length ? '' : 'none';
+    if (!rest.length) return;
+    missBox.appendChild(el('div', 'margin:2px 0 4px;', 'この画面に入らなかった項目（入れたいときは、欄をクリックしてから押す）'));
+    var wrap = el('div', 'display:flex;flex-wrap:wrap;gap:4px;');
+    rest.forEach(function (it) {
+      var c = el('button', 'border:1px solid #d2d2d7;background:#fff;color:#1d1d1f;border-radius:980px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', it.name);
+      c.title = it.body;
+      c.onmousedown = function (e) { e.preventDefault(); };
+      c.onclick = function () {
+        copy(it.body);
+        if (!last || !last.ownerDocument.contains(last)) {
+          status.textContent = '入れたい欄をクリックしてから、もう一度押してください。\n（文章はコピー済みなので、欄をクリックして Ctrl+V でも貼れます）';
+          return;
+        }
+        var cur = valueOf(last);
+        if (cur && cur.trim() && cur !== fixChars(it.body) && !confirm('この欄にはすでに文字が入っています。「' + it.name + '」で置き換えますか？')) return;
+        put(last, it.body);
+        it.field = last; it.done = true;
+        render();
+        status.textContent = '「' + it.name + '」を入れました。';
+      };
+      wrap.appendChild(c);
+    });
+    missBox.appendChild(wrap);
+    // 1つも自動で入らなかったとき（見出しが見つからない画面）は、クリックした欄から順に全部入れられるようにする
+    if (!wanted().some(function (it) { return it.done; })) {
+      var bulk = el('button', btnCss + 'text-align:center;font-size:12.5px;padding:8px;', 'クリックした欄から順に、全部入れる');
+      bulk.onmousedown = function (e) { e.preventDefault(); };
+      bulk.onclick = function () {
+        if (!last || !last.ownerDocument.contains(last)) { status.textContent = '最初の項目の欄を1回クリックしてから、もう一度押してください。'; return; }
+        var d = last.ownerDocument;
+        var fs = [].filter.call(d.querySelectorAll('textarea,input[type=text],input:not([type]),[contenteditable=""],[contenteditable=true]'), function (f) {
+          return isField(f) && f.getBoundingClientRect().width > 0;
+        });
+        var list2 = currentItems.filter(function (it) { return !it.sel; });
+        var start = fs.indexOf(last);
+        var plan = list2.map(function (it, i) { return { it: it, f: fs[start + i] }; }).filter(function (pl) { return pl.f && !pl.it.skip; });
+        var n = plan.filter(function (pl) { var v = valueOf(pl.f); return v && v.trim() && v !== fixChars(pl.it.body); }).length;
+        if (n && !confirm('すでに文字が入っている欄が ' + n + ' 個あります。AIの文章で置き換えますか？')) return;
+        plan.forEach(function (pl) { put(pl.f, pl.it.body); pl.it.field = pl.f; pl.it.done = true; });
+        render();
+        status.textContent = 'クリックした欄から順に入れました。項目と欄の組み合わせを確かめてから保存してください。';
+      };
+      missBox.appendChild(bulk);
+    }
+  }
+
+  // ---- 元に戻す・文字数をチェック ----
+  var tools = el('div', 'display:flex;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08);');
+  var undoBtn = el('button', toolCss, '↩︎ 元に戻す');
+  var checkBtn = el('button', toolCss, '文字数チェック');
+  var reloadBtn = el('button', toolCss, '↻ 読み直す');
+  reloadBtn.title = '新しくコピーした原案を、窓を開いたまま読み込みます';
+  tools.appendChild(undoBtn); tools.appendChild(checkBtn); tools.appendChild(reloadBtn);
+  // 窓を開いたまま、新しくコピーした原案を読み込む
+  reloadBtn.onmousedown = function (e) { e.preventDefault(); };
+  reloadBtn.onclick = function () {
+    var ask = function () {
+      summary.style.display = 'none'; overBox.style.display = 'none'; missBox.style.display = 'none';
+      input.value = ''; input.style.display = ''; load.style.display = '';
+      status.textContent = '新しい原案を下の枠に貼り付けて（Ctrl+V）、「読み込む」を押してください。';
+      input.focus();
+    };
+    try {
+      navigator.clipboard.readText().then(function (t) {
+        if (t && t.indexOf('@@@') >= 0 && t.indexOf('|||') >= 0) run(t); else ask();
+      }, ask);
+    } catch (e) { ask(); }
+  };
+  function refreshTools() {
+    undoBtn.disabled = !history.length;
+    undoBtn.style.opacity = history.length ? '1' : '.4';
+    undoBtn.style.cursor = history.length ? 'pointer' : 'default';
+  }
+  undoBtn.onmousedown = checkBtn.onmousedown = function (e) { e.preventDefault(); };  undoBtn.onclick = function () {
+    if (!history.length) return;
+    if (!confirm('アプリが入れた ' + history.length + ' か所の欄を、入れる前の状態に戻します。よろしいですか？\n（入れたあとに手で直した文も消えます）')) return;
+    history.forEach(function (h) {
+      h.f.removeEventListener('input', onEdit);
+      setValue(h.f, h.prev);
+      h.f.style.outline = ''; h.f.style.outlineOffset = '';
+    });
+    var n = history.length;
+    history = []; marked = []; flagged = [];
+    currentItems.forEach(function (it) { it.done = false; it.field = null; it.sel = null; });
+    if (currentItems.length) render();
+    refreshTools();
+    status.textContent = n + ' か所の欄を、入れる前の状態に戻しました。\nもう一度入れるときは、「↻ 読み直す」を押してください。';
+  };
+  checkBtn.onclick = function () {
+    // この画面の、文字数の決まりがある欄をすべて調べる
+    var fields = [];
+    allDocs.forEach(function (d) {
+      [].forEach.call(d.querySelectorAll('textarea,input[type=text],input:not([type])'), function (f) {
+        if (!panel.contains(f) && f.getBoundingClientRect().width > 0 && limitOf(f)) fields.push(f);
+      });
+    });
+    var overs = overList(fields);
+    if (currentItems.length) renderOver();
+    if (!fields.length) { status.textContent = 'この画面には、文字数の決まり（「最大2行」など）が書かれた欄が見つかりませんでした。'; return; }
+    if (!overs.length) { status.textContent = '文字数の決まりがある ' + fields.length + ' 個の欄を調べました。長すぎる欄はありません。'; return; }
+    status.textContent = '⚠ 長すぎる欄が ' + overs.length + ' 個あります（赤い枠の欄）。\n' +
+      overs.slice(0, 5).map(function (o) { return '・' + overText(o.r); }).join('\n') + (overs.length > 5 ? '\n…ほか' : '') +
+      '\nその欄で文章を短くすると、赤い枠が消えます。';
+    overs[0].f.scrollIntoView({ block: 'center' });
+  };
+
+  load.onclick = function () { run(input.value); };
+  panel.appendChild(tools);
+  refreshTools();
+  panel.setAttribute('data-kp-panel', '1');
+  document.body.appendChild(panel);
+
+  var asked = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      asked = true;
+      navigator.clipboard.readText().then(function (t) {
+        if (t && t.indexOf('@@@') >= 0 && t.indexOf('|||') >= 0) run(t);
+        else status.textContent = 'コピーした文章にAIの原案が見つかりません。\nAIの文章を下の枠に貼り付けて（Ctrl+V）、「読み込む」を押してください。';
+      }, function () {
+        status.textContent = 'AIの文章を下の枠に貼り付けて（Ctrl+V）、「読み込む」を押してください。';
+        input.focus();
+      });
+    }
+  } catch (e) {}
+  if (!asked) { status.textContent = 'AIの文章を下の枠に貼り付けて（Ctrl+V）、「読み込む」を押してください。'; input.focus(); }
+})();
