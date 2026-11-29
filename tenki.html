@@ -128,7 +128,7 @@
 
 <div class="bar"><div class="wrap">
   <span class="name">カイポケ転記アプリ</span>
-  <nav><a href="#register">登録</a><a href="#howto">使い方</a><a href="#trouble">困ったとき</a><a href="#practice">練習</a></nav>
+  <nav><a href="#register">登録</a><a href="#ipad">iPad</a><a href="#howto">使い方</a><a href="#trouble">困ったとき</a><a href="#practice">練習</a></nav>
 </div></div>
 
 <header class="hero">
@@ -203,9 +203,27 @@
       <div class="card"><span class="no">3</span><p>帯に「カイポケ転記アプリ（自動更新）」が増えれば完了です。<small>これからは新しい版が出ても、登録し直す必要はありません。</small></p></div>
     </div>
     <p style="margin-top:28px"><a class="install" href="#">カイポケ転記アプリ（自動更新）</a></p>
-    <p class="note">前の版を登録済みの場合は、帯の古いボタンを右クリック →「削除」してから、この青いボタンで登録し直してください（これが最後の入れ替えです）。<br>「（自動更新）」のボタンは押すたびに最新の版を読み込むので、これからは入れ替えの作業はいりません。インターネットにつながっている必要があります。</p>
+    <p class="note">前の版を登録済みの場合は、帯の古いボタンを右クリック →「削除」してから、このボタンで登録し直してください（これが最後の入れ替えです）。<br>「（自動更新）」のボタンは押すたびに最新の版を読み込むので、これからは入れ替えの作業はいりません。インターネットにつながっている必要があります。</p>
   </div>
 </section>
+
+<section class="doc" id="ipad">
+  <div class="wrap">
+    <h2>iPad で登録する</h2>
+    <p class="lead">iPad の Safari では、ボタンを引っぱって登録できません。次のやり方で、1回だけ登録してください。登録したあとの使い方は、パソコンと同じです。</p>
+    <div style="margin:18px 0 22px"><button type="button" id="ipad-copy" style="font:inherit;font-size:17px;font-weight:600;color:#fff;background:#0071e3;border:0;border-radius:980px;padding:12px 26px;cursor:pointer">iPad用：コピーする</button>
+    <div id="ipad-status" style="margin-top:10px;font-weight:600"></div>
+    <textarea id="ipad-text" readonly style="display:none;width:100%;box-sizing:border-box;height:90px;margin-top:10px;font-size:13px"></textarea></div>
+    <ol style="padding-left:1.4em;line-height:1.9">
+      <li>上の「<b>iPad用：コピーする</b>」を押します。</li>
+      <li>右上の共有ボタン（四角から上向きの矢印）を押して、「<b>お気に入りに追加</b>」を選びます。名前を「<b>カイポケ転記アプリ</b>」にして「保存」を押します。</li>
+      <li>左上の本のマークを押して「<b>お気に入り</b>」を開き、下の「<b>編集</b>」を押してから、いま保存した「カイポケ転記アプリ」を押します。</li>
+      <li>アドレスの欄（https:// から始まる文字）を全部消して、長押しで「<b>ペースト</b>」します。javascript: から始まる文字になれば、「完了」を押します。</li>
+    </ol>
+    <p class="note">お気に入りのバーがアドレス欄の下に出ないときは、iPad の「設定」→「Safari」で「お気に入りバーを表示」をオンにしてください。出ないときは「タブ」を「別々」にしてください。<br>カイポケの画面で、お気に入りのバーの「カイポケ転記アプリ」を押すと使えます。ブラウザは Safari を使ってください。</p>
+  </div>
+</section>
+
 
 <section class="doc">
   <div class="wrap">
@@ -996,6 +1014,15 @@ document.getElementById('sample2').onclick = function () {
     document.getElementById('copied2').textContent = 'コピーしました。お気に入りの「カイポケ転記アプリ」を押してください。';
   });
 };
+</script>
+<script>
+document.getElementById('ipad-copy').addEventListener('click', function () {
+  var st = document.getElementById('ipad-status'), ta = document.getElementById('ipad-text');
+  var show = function () { ta.value = bookmarkHref; ta.style.display = 'block'; ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+    try { if (document.execCommand('copy')) { st.textContent = 'コピーしました。次の手順2に進んでください。'; return; } } catch (e) {}
+    st.textContent = '自動でコピーできませんでした。下の枠の文字を長押しして「すべてを選択」→「コピー」してください。'; };
+  try { navigator.clipboard.writeText(bookmarkHref).then(function () { st.textContent = 'コピーしました。次の手順2に進んでください。'; ta.style.display = 'none'; }, show); } catch (e) { show(); }
+});
 </script>
 </body>
 </html>
