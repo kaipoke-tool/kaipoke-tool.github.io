@@ -608,24 +608,17 @@
     var rest = wanted().filter(function (it) { return !it.done; });
     missBox.style.display = rest.length ? '' : 'none';
     if (!rest.length) return;
-    missBox.appendChild(el('div', 'margin:2px 0 4px;', '入れる場所が見つからなかった項目です。いらなければ、このままで大丈夫です。\n入れたいときは、カイポケの入れたい欄を1回クリックしてから、下の名前を押してください。'));
+    missBox.appendChild(el('div', 'margin:2px 0 4px;', 'カイポケに入らなかったもの（押すと、その文章をコピーします）'));
     var wrap = el('div', 'display:flex;flex-wrap:wrap;gap:4px;');
     rest.forEach(function (it) {
       var c = el('button', 'border:1px solid #d2d2d7;background:#fff;color:#1d1d1f;border-radius:980px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', it.name);
       c.title = it.body;
       c.onmousedown = function (e) { e.preventDefault(); };
+      // 押したら文章をコピーするだけ（貼り付けは自分で Ctrl + V）
       c.onclick = function () {
         copy(it.body);
-        if (!last || !last.ownerDocument.contains(last)) {
-          status.textContent = '入れたい欄をクリックしてから、もう一度押してください。\n（文章はコピー済みなので、欄をクリックして Ctrl+V でも貼れます）';
-          return;
-        }
-        var cur = valueOf(last);
-        if (cur && cur.trim() && cur !== fixChars(it.body) && !confirm('この欄にはすでに文字が入っています。「' + it.name + '」で置き換えますか？')) return;
-        put(last, it.body);
-        it.field = last; it.done = true;
-        render();
-        status.textContent = '「' + it.name + '」を入れました。';
+        c.textContent = '✓ ' + it.name;
+        status.textContent = '「' + it.name + '」の文章をコピーしました。\n入れたい所に貼り付けてください（Ctrl + V）';
       };
       wrap.appendChild(c);
     });
