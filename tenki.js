@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.7'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.8'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -152,7 +152,15 @@
   panel.appendChild(missBox);
 
   // AIの画面からコピーした文章には、目に見えない文字が入っていることがある（空欄が空欄に見えなくなる）ので取り除く
-  function clean(t) { return t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]/g, '').trim(); }
+  // ジェミニが付ける飾りの記号（見出しの「##」、太字の「**」、区切り線「---」など）も取り除く
+  function clean(t) {
+    t = t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]/g, '');
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/__([^_\n]+)__/g, '$1');
+    return t.split('\n').filter(function (l) {
+      var x = l.trim();
+      return !/^[#＃*＊_>`~=]+$/.test(x) && !/^[-－ー―—]{2,}$/.test(x);
+    }).map(function (l) { return l.replace(/^\s*#{1,6}\s+/, ''); }).join('\n').trim();
+  }
   function parse(text) {
     var items = [];
     text.split('@@@').forEach(function (block) {
