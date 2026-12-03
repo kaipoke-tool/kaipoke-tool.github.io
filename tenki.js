@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.5'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.6'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -148,7 +148,7 @@
   var overBox = el('div', 'display:none;margin:0 0 8px;padding:8px 12px;background:#fff2f0;color:#d70015;border-radius:12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;');
   panel.appendChild(overBox);
   // この画面に入らなかった項目があるときだけ出す（灰色の小さな文字）
-  var missBox = el('div', 'display:none;margin:0 0 4px;font-size:12px;line-height:1.6;color:#6e6e73;');
+  var missBox = el('div', 'display:none;margin:0 0 4px;font-size:12px;line-height:1.6;color:#6e6e73;white-space:pre-wrap;');
   panel.appendChild(missBox);
 
   function parse(text) {
@@ -608,7 +608,7 @@
     var rest = wanted().filter(function (it) { return !it.done; });
     missBox.style.display = rest.length ? '' : 'none';
     if (!rest.length) return;
-    missBox.appendChild(el('div', 'margin:2px 0 4px;', 'この画面に入らなかった項目（入れたいときは、欄をクリックしてから押す）'));
+    missBox.appendChild(el('div', 'margin:2px 0 4px;', '入れる場所が見つからなかった項目です。いらなければ、このままで大丈夫です。\n入れたいときは、カイポケの入れたい欄を1回クリックしてから、下の名前を押してください。'));
     var wrap = el('div', 'display:flex;flex-wrap:wrap;gap:4px;');
     rest.forEach(function (it) {
       var c = el('button', 'border:1px solid #d2d2d7;background:#fff;color:#1d1d1f;border-radius:980px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', it.name);
