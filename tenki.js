@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.6'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.7'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -151,14 +151,16 @@
   var missBox = el('div', 'display:none;margin:0 0 4px;font-size:12px;line-height:1.6;color:#6e6e73;white-space:pre-wrap;');
   panel.appendChild(missBox);
 
+  // AIの画面からコピーした文章には、目に見えない文字が入っていることがある（空欄が空欄に見えなくなる）ので取り除く
+  function clean(t) { return t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]/g, '').trim(); }
   function parse(text) {
     var items = [];
     text.split('@@@').forEach(function (block) {
       block = block.trim();
       var i = block.indexOf('|||');
       if (!block || i < 0) return;
-      var name = block.slice(0, i).trim();
-      if (name) items.push({ name: name, body: block.slice(i + 3).trim() });
+      var name = clean(block.slice(0, i));
+      if (name) items.push({ name: name, body: clean(block.slice(i + 3)) });
     });
     return items;
   }
