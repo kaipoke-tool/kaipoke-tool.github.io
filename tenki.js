@@ -592,7 +592,9 @@
     });
     currentItems = items;
     render();
-    status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') + '確かめてから、カイポケで保存してください';
+    var blanks = items.some(function (it) { return it.skip; });
+    status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') +
+      (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
