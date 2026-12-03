@@ -219,6 +219,7 @@
     </div>
     <h3 style="font-size:22px;margin-top:40px">14.5で変わったこと</h3>
     <div class="cards">
+      <div class="q"><h3>評価がずれない</h3><p>プラン実践状況・目標達成状況で、途中に空欄があっても、「実施」「達成」は原案と同じ行に入ります（上につまってずれません）。</p></div>
       <div class="q"><h3>「記録がない」だけの備考は入れない</h3><p>「入浴に関する記録や変化はみられない。」のように、記録がないことだけを書いた文は入れずに、備考を空のままにします。</p></div>
       <div class="q"><h3>有料老人ホームの満足度は入れない</h3><p>AIの文章の「本人・家族の満足度」に有料老人ホームが出てきても、その事業所名・備考・評価はまとめてはずします。介護保険のサービスだけが入ります。</p></div>
       <div class="q"><h3>「読み込む」ボタンが光る</h3><p>一番大事なボタンが分かりやすいように、緑の色がゆっくり流れて、ふちがやわらかく光ります。</p></div>
@@ -808,10 +809,13 @@ function kaipokeTenki() {
 
     // 自動で入れる先を決める（同じ項目名が2回目なら、まだ使っていない次の欄）
     itemKeys = items.map(function (it) { return norm(it.name); });
-    var used = [], usedSel = [];
+    var used = [], usedSel = [], occ = {};
     items.forEach(function (it, idx) {
       it.done = false; it.field = null; it.sel = null;
-      it.skip = isEmptyNote(it.body);
+      // 同じ項目名の何番目か（空欄の項目も数える。ドロップダウンを上から何番目に入れるかに使う）
+      var nth = occ[it.name] = (occ[it.name] || 0) + 1;
+      // 空欄の項目は、入れるものがないので「入らなかった項目」にも出さない
+      it.skip = isEmptyNote(it.body) || !it.body.trim();
       // 「（評価）」の項目は、同じ行のドロップダウンを選ぶ
       // 例：本人・家族の満足度（評価）→ その前の事業所名・備考と同じ行、利用者の変化（利用者自身・評価）→ その行
       var ev = it.name.match(/^(.*?)[（(]([^）)]*)評価[）)]\s*$/);
@@ -831,15 +835,20 @@ function kaipokeTenki() {
         return;
       }
       // 評価（「実施」「達成」など）は、同じ見出しの列のドロップダウンを選ぶ
-      var sels = it.body.trim().length <= 10 ? selectsFor(it.name, usedSel) : [];
+      // 同じ項目名の n 番目は、その列の上から n 番目のドロップダウンに入れる
+      // （空欄の項目があっても、後ろの「実施」「達成」が上につまってずれないように）
+      var sels = it.body.trim().length <= 10 ? selectsFor(it.name, []) : [];
+      var pick = sels[nth - 1];
+      if (pick && usedSel.indexOf(pick) >= 0) pick = null;
       // 選択肢にある言葉（または「-」）のときだけドロップダウンとして扱う。そうでなければ文章の欄を探す
-      if (sels.length && (isBlankChoice(it.body) || optionFor(sels[0], it.body))) {
-        usedSel.push(sels[0]);
+      if (pick && (isBlankChoice(it.body) || optionFor(pick, it.body))) {
+        usedSel.push(pick);
         if (isBlankChoice(it.body)) { it.skip = true; return; }
-        it.opt = optionFor(sels[0], it.body);
-        it.sel = sels[0];
+        it.opt = optionFor(pick, it.body);
+        it.sel = pick;
         return;
       }
+      if (sels.length && isBlankChoice(it.body)) { it.skip = true; return; }
       // 「特記事項なし」で入れない項目も、欄は使ったことにする（後ろの項目の順番がずれないように）
       it.field = fieldsFor(it.name, used)[0] || null;
       if (it.field) used.push(it.field);
