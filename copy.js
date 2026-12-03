@@ -200,7 +200,9 @@
   resultArea.appendChild(yellowNote);
   var copyBtn = el('button', btnCss + MAIN, 'コピーして閉じる');
   // 一番下のボタンだと分かるように、青から紫のグラデーションをゆっくり流す（動きを減らす設定の人には止めたまま）
-  copyBtn.style.background = 'linear-gradient(110deg,#0071e3,#2f8cff,#5e5ce6,#2f8cff,#0071e3)';
+  copyBtn.style.background = 'linear-gradient(110deg,#4aa0ff,#7bbcff,#8a8cf5,#7bbcff,#4aa0ff)';
+  copyBtn.style.textShadow = '0 1px 2px rgba(0,60,140,.35)';
+  copyBtn.style.boxShadow = '0 6px 16px rgba(74,160,255,.3)';
   copyBtn.style.backgroundSize = '300% 100%';
   try {
     if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && copyBtn.animate) {
