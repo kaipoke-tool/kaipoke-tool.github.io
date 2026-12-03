@@ -1,6 +1,6 @@
 (function kaipokeCopy(startMode, initialText) {
   if (window.__kpCopy) { window.__kpCopy.close(); if (!startMode) return; }
-  var VERSION = '8.7';
+  var VERSION = '8.8';
   var BLUE = '#0071e3';
   var FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif';
   // 'start' = 開いたところ、'pick' = 画面の枠を選んでいる、'paste' = 貼り付けた文章
@@ -352,6 +352,7 @@
       if (n.nodeType === 3) {
         var pe = n.parentElement;
         if (skip.indexOf(n) >= 0 || !pe || pe.closest('select,textarea,script,style,option,[data-kp-copy-panel]')) continue;
+        if (inSkipZone(n)) continue;
         out.push(n.data);
       } else if (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && /^(text|search|)$/i.test(n.type))) {
         if (n.value.trim()) out.push(' ' + n.value + ' ');
@@ -363,11 +364,14 @@
         if (nx && nx.nodeType === 3) { label = nx.data.trim(); skip.push(nx); }
         if (n.checked && label) out.push(' 【' + label + '】 ');
       } else if (n.tagName === 'BR') { out.push(' '); }
+      // 表の中の表（カイポケの2表など）は、枠と枠のあいだを空ける
+      else if (n.tagName === 'TD' || n.tagName === 'TH') { out.push(' '); }
     }
     return out.join('')
       .replace(/\d+\s*行\s*[\/／]\s*最大\s*\d+\s*行\s*[（(][^)）]*[)）]/g, '')
       .replace(/(^|\s)\d+\s*文字(?=\s|$)/g, ' ')
       .replace(/[▼▲▽△↑↓]/g, '')
+      .replace(/[+＋]\s*項目を追加/g, ' ')
       .replace(/[ \t　\r\n]+/g, ' ').trim()
       // 縦書きの見出し（「短 期 目 標」）は1文字ずつの間をつめる
       .replace(/^(?:[一-龥ぁ-んァ-ヶ] )+[一-龥ぁ-んァ-ヶ]$/, function (s) { return s.replace(/ /g, ''); });
@@ -429,56 +433,81 @@
     if (h) { out.push(h); if (sens && SENSITIVE.indexOf(norm(h)) >= 0) sens.hit = true; }
     return out.map(short).filter(function (s, i, a) { return a.indexOf(s) === i; });
   }
-  // ---- ケアプラン2表：介護保険の対象（※1に○）のサービスの行だけ写す ----
-  // 2表（「サービス種別」と「頻度」がある画面）で、「※1」の列に○がない行（有料老人ホームの施設サービス、
-  // 保険外のサービスなど）は、サービスの枠をはずす。ニーズ・目標など、上下の行とまとめた枠は残す。
-  // 「※1」の列が見つからないときは、サービスの欄に「有料老人ホーム」とある行だけはずす。
-  var SKIP_SERVICE = /有料老人ホーム/;
-  var SERVICE_HEAD = /サービス|種別|※|事業所/;
-  var INSURED_HEAD = /^※1|保険給付/;
+  // ---- ケアプラン2表：介護保険の対象（*1 に○）のサービスだけ写す ----
+  // カイポケの2表は表の中に表が入った作りなので、画面の上の位置で見分ける。
+  // 「サービス種別」の列の1つ1つの枠について、同じ高さの「*1」の列に○がなければ、
+  // その高さの「サービス内容」から右（事業所・頻度・期間）の文字を写さない。ニーズや目標は残す。
+  // 「*1」の列が見つからないときは、同じ高さに「有料老人ホーム」とあるサービスだけはずす。
   var MARU = /[○〇◯●]/;
-  var skippedRows = 0;
+  var skippedRows = 0, skipZones = [];
   function isPlan2(doc) {
     var t = (doc.body && doc.body.textContent) || '';
     return t.indexOf('サービス種別') >= 0 && t.indexOf('頻度') >= 0;
   }
-  function isInsuredHead(cell) {
-    return isLabelCell(cell) && INSURED_HEAD.test(cellText(cell).normalize('NFKC').replace(/\s/g, ''));
+  function flat(e) { return (e.textContent || '').normalize('NFKC').replace(/\s/g, ''); }
+  function isLeaf(c) { return !c.querySelector('td,th'); }
+  function overlapY(r, y0, y1) { return r.bottom > y0 + 2 && r.top < y1 - 2; }
+  function centerIn(r, x0, x1) { var cx = (r.left + r.right) / 2; return cx >= x0 && cx <= x1; }
+  function findZones(doc) {
+    skipZones = [];
+    if (!doc || !isPlan2(doc)) return;
+    var cells = [].slice.call(doc.querySelectorAll('td,th')).filter(function (c) { return !c.closest('[data-kp-copy-panel]'); });
+    var hKind = null, hMark = null, hContent = null;
+    cells.forEach(function (c) {
+      var t = flat(c);
+      if (!hKind && t === 'サービス種別') hKind = c;
+      else if (!hMark && /^[*※]1$/.test(t)) hMark = c;
+      else if (!hContent && t === 'サービス内容') hContent = c;
+    });
+    if (!hKind) return;
+    var rK = hKind.getBoundingClientRect(), rM = hMark && hMark.getBoundingClientRect();
+    var rC = (hContent || hKind).getBoundingClientRect();
+    // 一番外側の表の右端まで（事業所・頻度・期間）
+    var tb = hKind.closest('table');
+    while (tb && tb.parentElement && tb.parentElement.closest('table')) tb = tb.parentElement.closest('table');
+    var right = (tb || hKind).getBoundingClientRect().right;
+    var leaves = cells.filter(function (c) { return isLeaf(c) && c.getBoundingClientRect().width > 0; });
+    leaves.forEach(function (c) {
+      if (c === hKind) return;
+      var r = c.getBoundingClientRect(), t = flat(c);
+      if (!t || /項目を追加/.test(t) || r.top < rK.bottom - 2 || !centerIn(r, rK.left, rK.right)) return;
+      var y0 = r.top, y1 = r.bottom, insured;
+      if (rM) {
+        insured = leaves.some(function (m) {
+          var q = m.getBoundingClientRect();
+          return m !== hMark && centerIn(q, rM.left, rM.right) && overlapY(q, y0, y1) &&
+            (MARU.test(m.textContent) || m.querySelector('img,svg') || m.querySelector('input:checked'));
+        });
+      } else {
+        insured = !leaves.some(function (m) {
+          var q = m.getBoundingClientRect();
+          return q.left >= rK.left - 2 && overlapY(q, y0, y1) && /有料老人ホーム/.test(m.textContent);
+        });
+      }
+      if (insured) return;
+      // 同じ高さから始まる「サービス内容」の枠も、そのサービスの分としてはずす
+      leaves.forEach(function (m) {
+        var q = m.getBoundingClientRect();
+        if (centerIn(q, rC.left, rC.right) && Math.abs(q.top - y0) < 8) y1 = Math.max(y1, q.bottom);
+      });
+      skipZones.push({ doc: doc, x0: rC.left - 2, x1: right + 2, y0: y0 - 2, y1: y1 + 2 });
+    });
   }
-  // 「※1」の見出しの列の番号（見つからなければ -1）
-  function insuredCol(g) {
-    for (var r = 0; r < g.length; r++) for (var c = 0; c < (g[r] || []).length; c++) {
-      if (g[r][c] && isInsuredHead(g[r][c])) return c;
-    }
-    return -1;
-  }
-  // そのマスが「サービスの欄」か（上の見出しで判断。見出しが見つからなければ、上下の行とまとめていないマス）
-  function isServiceCell(cell, g) {
-    var p = posOf(g, cell);
-    var h = p ? headerAbove(cell, g, p.R, p.C) : '';
-    if (h) return SERVICE_HEAD.test(h);
-    return (cell.rowSpan || 1) <= 1;
-  }
-  function isSkipRow(row, g, R) {
-    if (!g || !g[R] || !isPlan2(row.ownerDocument)) return false;
-    var uniq = g[R].filter(function (cell, i, a) { return cell && a.indexOf(cell) === i; });
-    var col = insuredCol(g);
-    if (col >= 0) {
-      var mark = g[R][col];
-      if (mark && isInsuredHead(mark)) return false;          // 見出しの行
-      if (mark && MARU.test(cellText(mark))) return false;    // ○がある＝保険の対象
-      // ○がない行でも、サービスの欄に何か書いてある行だけはずす
-      return uniq.some(function (cell) { return cell !== mark && cellText(cell) && (cell.rowSpan || 1) <= 1 && isServiceCell(cell, g); });
-    }
-    return uniq.some(function (cell) { return SKIP_SERVICE.test(cellText(cell)) && isServiceCell(cell, g); });
+  // その文字が、はずすサービスの場所にあるか
+  function inSkipZone(node) {
+    if (!skipZones.length) return false;
+    var d = node.ownerDocument, rg = d.createRange();
+    rg.selectNodeContents(node);
+    var r = rg.getBoundingClientRect();
+    if (!r.width && !r.height) return false;
+    var cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    return skipZones.some(function (z) { return z.doc === d && cx >= z.x0 && cx <= z.x1 && cy >= z.y0 && cy <= z.y1; });
   }
   // 横1列：マスごとに上の見出しを付ける（【年月日】R8.11.18【区分】電話【内容】…）
   function rowText(row) {
     var table = row.closest('table');
     var g = table ? gridOf(table) : null, R = table ? [].indexOf.call(table.rows, row) : -1;
     var parts = [], anyHead = false, maskNext = false, prefix = [];
-    var skip = isSkipRow(row, g, R);
-    if (skip) skippedRows++;
     // 左の結合した見出し（モニタリング表の「短期目標」など）
     if (g && g[R]) {
       for (var c = 0; c < g[R].length; c++) {
@@ -488,8 +517,6 @@
       }
     }
     [].forEach.call(row.cells, function (cell) {
-      // はずす行は、上下の行とまとめた枠（ニーズ・目標など）だけ残す
-      if (skip && ((cell.rowSpan || 1) <= 1 || isServiceCell(cell, g))) return;
       var txt = cellText(cell);
       if (!txt) return;
       var hdr = '';
@@ -501,7 +528,6 @@
       else parts.push(txt);
     });
     var body = anyHead ? parts.join(' ') : parts.join(' ｜ ');
-    if (skip && !body) return '';
     return (prefix.length ? '【' + prefix.join('／') + '】' : '') + body;
   }
   function isHeaderRow(row) {
@@ -527,8 +553,22 @@
     return body;
   }
   function pickText() {
-    skippedRows = 0;
     var ordered = selected.slice().sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
+    // 2表なら、はずすサービスの場所を先に調べておく
+    var docsSeen = [], zones = [];
+    ordered.forEach(function (e) {
+      var d = e.ownerDocument;
+      if (docsSeen.indexOf(d) >= 0) return;
+      docsSeen.push(d); findZones(d); zones = zones.concat(skipZones);
+    });
+    skipZones = zones;
+    // 知らせる数は、選んだ所の中にあるものだけ
+    skippedRows = zones.filter(function (z) {
+      return ordered.some(function (e) {
+        var r = e.getBoundingClientRect();
+        return e.ownerDocument === z.doc && r.left < z.x1 && r.right > z.x0 && r.top < z.y1 && r.bottom > z.y0;
+      });
+    }).length;
     return ordered.map(function (e) {
       var s = unitText(e);
       return (e.tagName === 'TABLE' && s) ? '\n' + s + '\n' : s;
@@ -1010,7 +1050,7 @@
       setUnitPlace(unitSlot);
       resetBtn.textContent = '選び直す';
       msg.textContent = skippedRows
-        ? '2表で※1に○がないサービスの行（' + skippedRows + '行）は、はずしました。確かめたら「コピーして閉じる」を押してください'
+        ? '2表で *1 に○がないサービス（' + skippedRows + 'つ）は、はずしました。確かめたら「コピーして閉じる」を押してください'
         : 'ほかの所も押せます。確かめたら「コピーして閉じる」を押してください';
     } else {
       countLbl.textContent = '貼り付けた文章';
