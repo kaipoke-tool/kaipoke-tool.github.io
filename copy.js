@@ -199,6 +199,15 @@
   var yellowNote = el('div', 'text-align:center;font-size:12.5px;color:#9a6100;margin:4px 0 0;', '黄色の所を確かめてからコピーしてください');
   resultArea.appendChild(yellowNote);
   var copyBtn = el('button', btnCss + MAIN, 'コピーして閉じる');
+  // 一番下のボタンだと分かるように、青から紫のグラデーションをゆっくり流す（動きを減らす設定の人には止めたまま）
+  copyBtn.style.background = 'linear-gradient(110deg,#0071e3,#2f8cff,#5e5ce6,#2f8cff,#0071e3)';
+  copyBtn.style.backgroundSize = '300% 100%';
+  try {
+    if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && copyBtn.animate) {
+      copyBtn.animate([{ backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%' }, { backgroundPosition: '0% 50%' }],
+        { duration: 6000, iterations: Infinity, easing: 'ease-in-out' });
+    }
+  } catch (e) {}
   resultArea.appendChild(copyBtn);
   var againBtn = el('button', btnCss + 'background:transparent;color:#6e6e73;font-weight:400;', '別の所をコピーする');
   againBtn.style.display = 'none';
