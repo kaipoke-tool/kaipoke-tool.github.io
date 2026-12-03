@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.4'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.5'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -356,6 +356,12 @@
   function isBlankChoice(body) { return /^[\-－ー―—‐]?$/.test((body || '').trim()); }
   // 「特記事項なし」などだけのときは入れない（欄は空のまま）
   var SKIP_RE = /^(特記事項なし|特記なし|特になし|なし|該当なし|記載なし)[。．.]?$/;
+  // 「〇〇に関する記録や変化はみられない」のような、記録がないことだけを書いた文も入れない（備考は空のままにする）
+  var NO_RECORD_RE = /(記録|記載)(や変化|・変化|や報告)?(は|が|も)?(特に)?(みられない|見られない|みられません|見られません|ない|なし|ありません)[。．.]?$/;
+  function isEmptyNote(body) {
+    var b = (body || '').trim();
+    return SKIP_RE.test(b) || (b.length <= 40 && b.split(/[。．]/).filter(function (x) { return x.trim(); }).length <= 1 && NO_RECORD_RE.test(b));
+  }
 
   // カイポケが受け付けない文字を、Windows で入力したときと同じ文字に置き換える
   // （AIは「〜」を U+301C で出すが、カイポケは Windows の「～」U+FF5E しか受け付けない）
@@ -516,7 +522,7 @@
     var used = [], usedSel = [];
     items.forEach(function (it, idx) {
       it.done = false; it.field = null; it.sel = null;
-      it.skip = SKIP_RE.test(it.body.trim());
+      it.skip = isEmptyNote(it.body);
       // 「（評価）」の項目は、同じ行のドロップダウンを選ぶ
       // 例：本人・家族の満足度（評価）→ その前の事業所名・備考と同じ行、利用者の変化（利用者自身・評価）→ その行
       var ev = it.name.match(/^(.*?)[（(]([^）)]*)評価[）)]\s*$/);
