@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.3'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.4'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -481,8 +481,28 @@
     }, 1600);
   }
 
+  // ---- 有料老人ホームの分は入れない ----
+  // 「本人・家族の満足度（事業所名）」が有料老人ホームのときは、その事業所名と、続く備考・評価をまとめてはずす
+  // （介護保険のサービスではないので、モニタリング表には載せない）
+  var FACILITY = /有料老人ホーム/;
+  var droppedFacility = [];
+  function dropFacility(items) {
+    var out = [], dropping = false;
+    droppedFacility = [];
+    items.forEach(function (it) {
+      var n = norm(it.name);
+      var isSat = n.indexOf('満足度') >= 0, isOffice = isSat && n.indexOf('事業所') >= 0;
+      if (isOffice) {
+        dropping = FACILITY.test(it.body);
+        if (dropping) droppedFacility.push(it.body.trim());
+      } else if (!isSat) dropping = false;
+      if (!dropping) out.push(it);
+    });
+    return out;
+  }
+
   function run(text) {
-    var items = parse(text);
+    var items = dropFacility(parse(text));
     if (!items.length) {
       input.style.display = ''; load.style.display = '';
       status.textContent = '項目が見つかりません。AIの出力が「@@@項目名|||」の形になっているか確認してください。\n下の枠に貼り付けて（Ctrl+V）「読み込む」を押すこともできます。';
@@ -546,7 +566,7 @@
     });
     currentItems = items;
     render();
-    status.textContent = '確かめてから、カイポケで保存してください';
+    status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
