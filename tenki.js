@@ -526,6 +526,7 @@
       it.done = false; it.field = null; it.sel = null;
       // 同じ項目名の何番目か（空欄の項目も数える。ドロップダウンを上から何番目に入れるかに使う）
       var nth = occ[it.name] = (occ[it.name] || 0) + 1;
+      it.nth = nth;
       // 空欄の項目は、入れるものがないので「入らなかった項目」にも出さない
       it.skip = isEmptyNote(it.body) || !it.body.trim();
       // 「（評価）」の項目は、同じ行のドロップダウンを選ぶ
@@ -565,6 +566,7 @@
       it.field = fieldsFor(it.name, used)[0] || null;
       if (it.field) used.push(it.field);
     });
+    items.forEach(function (it) { it.total = occ[it.name]; });
     var targets = items.filter(function (it) { return !it.skip && (it.field || it.sel); });
     var filled = targets.filter(function (it) {
       if (it.sel) return it.sel.selectedIndex > 0 && it.sel.value !== it.opt.value;
@@ -610,16 +612,20 @@
     var rest = wanted().filter(function (it) { return !it.done; });
     missBox.style.display = rest.length ? '' : 'none';
     if (!rest.length) return;
-    missBox.appendChild(el('div', 'margin:2px 0 4px;', 'カイポケに入らなかったもの（押すと、その文章をコピーします）'));
-    var wrap = el('div', 'display:flex;flex-wrap:wrap;gap:4px;');
+    missBox.appendChild(el('div', 'margin:2px 0 4px;color:#1d1d1f;font-weight:600;', '入れる所が見つからなかったもの'));
+    missBox.appendChild(el('div', 'margin:0 0 6px;', '押すと、その文章をコピーします。自分で貼り付けてください（Ctrl + V）'));
+    var wrap = el('div', 'display:flex;flex-direction:column;gap:4px;');
     rest.forEach(function (it) {
-      var c = el('button', 'border:1px solid #d2d2d7;background:#fff;color:#1d1d1f;border-radius:980px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', it.name);
+      // 例：「3つ目のプラン実践状況（実施）」「総合評価（11月に転倒して…）」
+      var body = it.body.replace(/\s+/g, ' ');
+      var label = (it.total > 1 ? it.nth + 'つ目の' : '') + it.name + '（' + (body.length > 14 ? body.slice(0, 14) + '…' : body) + '）';
+      var c = el('button', 'border:1px solid #d2d2d7;background:#fff;color:#1d1d1f;border-radius:10px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', label);
       c.title = it.body;
       c.onmousedown = function (e) { e.preventDefault(); };
       // 押したら文章をコピーするだけ（貼り付けは自分で Ctrl + V）
       c.onclick = function () {
         copy(it.body);
-        c.textContent = '✓ ' + it.name;
+        c.textContent = '✓ ' + label;
         status.textContent = '「' + it.name + '」の文章をコピーしました。\n入れたい所に貼り付けてください（Ctrl + V）';
       };
       wrap.appendChild(c);
