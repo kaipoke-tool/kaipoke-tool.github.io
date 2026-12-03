@@ -1,6 +1,6 @@
 (function kaipokeCopy(startMode, initialText) {
   if (window.__kpCopy) { window.__kpCopy.close(); if (!startMode) return; }
-  var VERSION = '8.5';
+  var VERSION = '8.6';
   var BLUE = '#0071e3';
   var FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif';
   // 'start' = 開いたところ、'pick' = 画面の枠を選んでいる、'paste' = 貼り付けた文章
@@ -411,11 +411,56 @@
     if (h) { out.push(h); if (sens && SENSITIVE.indexOf(norm(h)) >= 0) sens.hit = true; }
     return out.map(short).filter(function (s, i, a) { return a.indexOf(s) === i; });
   }
+  // ---- ケアプラン2表：介護保険の対象（※1に○）のサービスの行だけ写す ----
+  // 2表（「サービス種別」と「頻度」がある画面）で、「※1」の列に○がない行（有料老人ホームの施設サービス、
+  // 保険外のサービスなど）は、サービスの枠をはずす。ニーズ・目標など、上下の行とまとめた枠は残す。
+  // 「※1」の列が見つからないときは、サービスの欄に「有料老人ホーム」とある行だけはずす。
+  var SKIP_SERVICE = /有料老人ホーム/;
+  var SERVICE_HEAD = /サービス|種別|※|事業所/;
+  var INSURED_HEAD = /^※1|保険給付/;
+  var MARU = /[○〇◯●]/;
+  var skippedRows = 0;
+  function isPlan2(doc) {
+    var t = (doc.body && doc.body.textContent) || '';
+    return t.indexOf('サービス種別') >= 0 && t.indexOf('頻度') >= 0;
+  }
+  function isInsuredHead(cell) {
+    return isLabelCell(cell) && INSURED_HEAD.test(cellText(cell).normalize('NFKC').replace(/\s/g, ''));
+  }
+  // 「※1」の見出しの列の番号（見つからなければ -1）
+  function insuredCol(g) {
+    for (var r = 0; r < g.length; r++) for (var c = 0; c < (g[r] || []).length; c++) {
+      if (g[r][c] && isInsuredHead(g[r][c])) return c;
+    }
+    return -1;
+  }
+  // そのマスが「サービスの欄」か（上の見出しで判断。見出しが見つからなければ、上下の行とまとめていないマス）
+  function isServiceCell(cell, g) {
+    var p = posOf(g, cell);
+    var h = p ? headerAbove(cell, g, p.R, p.C) : '';
+    if (h) return SERVICE_HEAD.test(h);
+    return (cell.rowSpan || 1) <= 1;
+  }
+  function isSkipRow(row, g, R) {
+    if (!g || !g[R] || !isPlan2(row.ownerDocument)) return false;
+    var uniq = g[R].filter(function (cell, i, a) { return cell && a.indexOf(cell) === i; });
+    var col = insuredCol(g);
+    if (col >= 0) {
+      var mark = g[R][col];
+      if (mark && isInsuredHead(mark)) return false;          // 見出しの行
+      if (mark && MARU.test(cellText(mark))) return false;    // ○がある＝保険の対象
+      // ○がない行でも、サービスの欄に何か書いてある行だけはずす
+      return uniq.some(function (cell) { return cell !== mark && cellText(cell) && (cell.rowSpan || 1) <= 1 && isServiceCell(cell, g); });
+    }
+    return uniq.some(function (cell) { return SKIP_SERVICE.test(cellText(cell)) && isServiceCell(cell, g); });
+  }
   // 横1列：マスごとに上の見出しを付ける（【年月日】R8.11.18【区分】電話【内容】…）
   function rowText(row) {
     var table = row.closest('table');
     var g = table ? gridOf(table) : null, R = table ? [].indexOf.call(table.rows, row) : -1;
     var parts = [], anyHead = false, maskNext = false, prefix = [];
+    var skip = isSkipRow(row, g, R);
+    if (skip) skippedRows++;
     // 左の結合した見出し（モニタリング表の「短期目標」など）
     if (g && g[R]) {
       for (var c = 0; c < g[R].length; c++) {
@@ -425,6 +470,8 @@
       }
     }
     [].forEach.call(row.cells, function (cell) {
+      // はずす行は、上下の行とまとめた枠（ニーズ・目標など）だけ残す
+      if (skip && ((cell.rowSpan || 1) <= 1 || isServiceCell(cell, g))) return;
       var txt = cellText(cell);
       if (!txt) return;
       var hdr = '';
@@ -436,6 +483,7 @@
       else parts.push(txt);
     });
     var body = anyHead ? parts.join(' ') : parts.join(' ｜ ');
+    if (skip && !body) return '';
     return (prefix.length ? '【' + prefix.join('／') + '】' : '') + body;
   }
   function isHeaderRow(row) {
@@ -461,6 +509,7 @@
     return body;
   }
   function pickText() {
+    skippedRows = 0;
     var ordered = selected.slice().sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
     return ordered.map(function (e) {
       var s = unitText(e);
@@ -942,7 +991,9 @@
       countLbl.appendChild(document.createTextNode(' か所'));
       setUnitPlace(unitSlot);
       resetBtn.textContent = '選び直す';
-      msg.textContent = 'ほかの所も押せます。確かめたらコピーしてください';
+      msg.textContent = skippedRows
+        ? '2表で※1に○がないサービスの行（' + skippedRows + '行）は、はずしました。確かめたらコピーしてください'
+        : 'ほかの所も押せます。確かめたらコピーしてください';
     } else {
       countLbl.textContent = '貼り付けた文章';
       resetBtn.textContent = 'やめる';
