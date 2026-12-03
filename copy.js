@@ -198,18 +198,25 @@
   resultArea.appendChild(memoBox);
   var yellowNote = el('div', 'text-align:center;font-size:12.5px;color:#9a6100;margin:4px 0 0;', '黄色の所を確かめてからコピーしてください');
   resultArea.appendChild(yellowNote);
-  var copyBtn = el('button', btnCss + MAIN, 'コピーして閉じる');
-  // 一番下のボタンだと分かるように、青から紫のグラデーションをゆっくり流す（動きを減らす設定の人には止めたまま）
-  copyBtn.style.background = 'linear-gradient(110deg,#4aa0ff,#7bbcff,#8a8cf5,#7bbcff,#4aa0ff)';
-  copyBtn.style.textShadow = '0 1px 2px rgba(0,60,140,.35)';
-  copyBtn.style.boxShadow = '0 6px 16px rgba(74,160,255,.3)';
-  copyBtn.style.backgroundSize = '300% 100%';
-  try {
-    if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && copyBtn.animate) {
-      copyBtn.animate([{ backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%' }, { backgroundPosition: '0% 50%' }],
+  // 一番大事なボタン：色がゆっくり流れ、ふちがやわらかく光る（動きを減らす設定の人には止めたまま）
+  function fancyButton(b) {
+    b.style.background = 'linear-gradient(110deg,#4aa0ff,#7bbcff,#8a8cf5,#7bbcff,#4aa0ff)';
+    b.style.backgroundSize = '300% 100%';
+    b.style.textShadow = '0 1px 2px rgba(0,60,140,.35)';
+    var glowLo = '0 0 0 1px rgba(255,255,255,.55) inset, 0 0 4px 1px rgba(74,160,255,.35), 0 6px 16px rgba(74,160,255,.25)';
+    var glowHi = '0 0 0 1px rgba(255,255,255,.9) inset, 0 0 14px 4px rgba(74,160,255,.7), 0 6px 16px rgba(74,160,255,.25)';
+    b.style.boxShadow = glowLo;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!b.animate) return;
+      b.animate([{ backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%' }, { backgroundPosition: '0% 50%' }],
         { duration: 6000, iterations: Infinity, easing: 'ease-in-out' });
-    }
-  } catch (e) {}
+      b.animate([{ boxShadow: glowLo }, { boxShadow: glowHi }, { boxShadow: glowLo }],
+        { duration: 2400, iterations: Infinity, easing: 'ease-in-out' });
+    } catch (e) {}
+  }
+  var copyBtn = el('button', btnCss + MAIN, 'コピーして閉じる');
+  fancyButton(copyBtn);
   resultArea.appendChild(copyBtn);
   var againBtn = el('button', btnCss + 'background:transparent;color:#6e6e73;font-weight:400;', '別の所をコピーする');
   againBtn.style.display = 'none';

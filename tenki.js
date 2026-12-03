@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.2'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.3'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -124,7 +124,25 @@
   panel.appendChild(status);
   var input = el('textarea', 'width:100%;height:84px;box-sizing:border-box;font:inherit;border:1px solid #d2d2d7;border-radius:12px;padding:10px 12px;background:#fff;outline-color:#248a3d;resize:vertical;');
   panel.appendChild(input);
+  // 一番大事なボタン：色がゆっくり流れ、ふちがやわらかく光る（動きを減らす設定の人には止めたまま）
+  function fancyButton(b) {
+    b.style.background = 'linear-gradient(110deg,#3fbf6a,#74d98f,#4cc7a8,#74d98f,#3fbf6a)';
+    b.style.backgroundSize = '300% 100%';
+    b.style.textShadow = '0 1px 2px rgba(0,80,30,.35)';
+    var glowLo = '0 0 0 1px rgba(255,255,255,.55) inset, 0 0 4px 1px rgba(48,190,100,.35), 0 6px 16px rgba(48,190,100,.25)';
+    var glowHi = '0 0 0 1px rgba(255,255,255,.9) inset, 0 0 14px 4px rgba(48,190,100,.7), 0 6px 16px rgba(48,190,100,.25)';
+    b.style.boxShadow = glowLo;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!b.animate) return;
+      b.animate([{ backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%' }, { backgroundPosition: '0% 50%' }],
+        { duration: 6000, iterations: Infinity, easing: 'ease-in-out' });
+      b.animate([{ boxShadow: glowLo }, { boxShadow: glowHi }, { boxShadow: glowLo }],
+        { duration: 2400, iterations: Infinity, easing: 'ease-in-out' });
+    } catch (e) {}
+  }
   var load = el('button', btnCss + mainCss, '読み込む');
+  fancyButton(load);
   panel.appendChild(load);
   // 長すぎる欄があるときだけ出す（赤）
   var overBox = el('div', 'display:none;margin:0 0 8px;padding:8px 12px;background:#fff2f0;color:#d70015;border-radius:12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;');
