@@ -1,6 +1,6 @@
 (function kaipokeCopy(startMode, initialText) {
   if (window.__kpCopy) { window.__kpCopy.close(); if (!startMode) return; }
-  var VERSION = '8.6';
+  var VERSION = '8.7';
   var BLUE = '#0071e3';
   var FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif';
   // 'start' = 開いたところ、'pick' = 画面の枠を選んでいる、'paste' = 貼り付けた文章
@@ -198,7 +198,7 @@
   resultArea.appendChild(memoBox);
   var yellowNote = el('div', 'text-align:center;font-size:12.5px;color:#9a6100;margin:4px 0 0;', '黄色の所を確かめてからコピーしてください');
   resultArea.appendChild(yellowNote);
-  var copyBtn = el('button', btnCss + MAIN, '確かめたので、コピーする');
+  var copyBtn = el('button', btnCss + MAIN, 'コピーして閉じる');
   resultArea.appendChild(copyBtn);
   var againBtn = el('button', btnCss + 'background:transparent;color:#6e6e73;font-weight:400;', '別の所をコピーする');
   againBtn.style.display = 'none';
@@ -992,12 +992,12 @@
       setUnitPlace(unitSlot);
       resetBtn.textContent = '選び直す';
       msg.textContent = skippedRows
-        ? '2表で※1に○がないサービスの行（' + skippedRows + '行）は、はずしました。確かめたらコピーしてください'
-        : 'ほかの所も押せます。確かめたらコピーしてください';
+        ? '2表で※1に○がないサービスの行（' + skippedRows + '行）は、はずしました。確かめたら「コピーして閉じる」を押してください'
+        : 'ほかの所も押せます。確かめたら「コピーして閉じる」を押してください';
     } else {
       countLbl.textContent = '貼り付けた文章';
       resetBtn.textContent = 'やめる';
-      msg.textContent = '伏せました。確かめたらコピーしてください';
+      msg.textContent = '伏せました。確かめたら「コピーして閉じる」を押してください';
     }
   }
   function regenerate(keepManual) {
@@ -1040,13 +1040,14 @@
   copyBtn.onclick = function () {
     var learned = learnManual();
     var text = preview.value;
+    // コピーしたら枠を閉じて、画面の上に「コピーしました」を少しだけ出す（× の押し忘れをなくすため）
     var done = function () {
-      doneBox.style.display = '';
-      doneBox.textContent = '✓ コピーしました。使いたい所に貼り付けてください（AIの入力欄、メール、記録など）' + (learned.length ? '\n手で伏せた言葉を覚えました：' + learned.join('、') : '');
-      againBtn.style.display = '';
-      msg.textContent = 'コピーしました';
-      renderMemo();
-      panel.scrollTop = 0;
+      var note = '✓ コピーしました。使いたい所に貼り付けてください' + (learned.length ? '\n手で伏せた言葉を覚えました：' + learned.join('、') : '');
+      window.__kpCopy.close();
+      var toast = el('div', 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:90vw;background:#0a6b35;color:#fff;border-radius:14px;padding:12px 20px;font:600 15px/1.6 ' + FONT + ';box-shadow:0 10px 30px rgba(0,0,0,.25);white-space:pre-wrap;text-align:center;transition:opacity .4s;pointer-events:none;', note);
+      (document.body || document.documentElement).appendChild(toast);
+      setTimeout(function () { toast.style.opacity = '0'; }, learned.length ? 4000 : 2500);
+      setTimeout(function () { toast.remove(); }, learned.length ? 4500 : 3000);
     };
     var fallback = function () { preview.focus(); preview.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) {} msg.textContent = '文章を選んだ状態にしました。Ctrl + C でコピーしてください。'; };
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
