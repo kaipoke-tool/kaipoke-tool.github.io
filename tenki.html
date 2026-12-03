@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>14.3 カイポケ転記アプリ</title>
+<title>14.4 カイポケ転記アプリ</title>
 <style>
   /* 余白を大きく取り、黒と白のセクションを交互に置く、製品紹介ページの構成 */
   :root {
@@ -151,7 +151,7 @@
         </div>
       </div>
       <div class="float">
-        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 14.3</small></span><i>×</i></div>
+        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 14.4</small></span><i>×</i></div>
         <div class="msg">4 項目を入れました（緑の枠の欄）。内容を確認してから、カイポケで保存してください。</div>
         <div class="it"><b>✓ 区分</b><small>健康状態</small></div>
         <div class="it"><b>✓ 内容</b><small>高血圧で月1回通院している。</small></div>
@@ -217,8 +217,9 @@
       <div class="card"><span class="no">3</span><p>欄に文章が自動で入ります。入った欄は<b>緑の枠</b>で囲まれます。<small>文章が長すぎる欄は<b>赤い枠</b>になります。間違えたときは、窓の下の「↩︎ 元に戻す」で入れる前に戻せます。</small></p></div>
       <div class="card"><span class="no">4</span><p>内容を確認して、<b>カイポケの保存はご自身で押してください。</b></p></div>
     </div>
-    <h3 style="font-size:22px;margin-top:40px">14.3で変わったこと</h3>
+    <h3 style="font-size:22px;margin-top:40px">14.4で変わったこと</h3>
     <div class="cards">
+      <div class="q"><h3>有料老人ホームの満足度は入れない</h3><p>AIの文章の「本人・家族の満足度」に有料老人ホームが出てきても、その事業所名・備考・評価はまとめてはずします。介護保険のサービスだけが入ります。</p></div>
       <div class="q"><h3>「読み込む」ボタンが光る</h3><p>一番大事なボタンが分かりやすいように、緑の色がゆっくり流れて、ふちがやわらかく光ります。</p></div>
       <div class="q"><h3>事業所名と備考が1行に組で入る</h3><p>「本人・家族の満足度」で、事業所名は左の「項目」、回数や品目は右の「備考」に、1行ずつ組で入ります。</p></div>
       <div class="q"><h3>「特記事項なし」は入れない</h3><p>AIの文章が「特記事項なし」「特になし」だけの欄は、何も入れずに空のままにします。</p></div>
@@ -282,7 +283,7 @@
   </div>
 </section>
 
-<footer><div class="wrap">カイポケ転記アプリ 14.3　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
+<footer><div class="wrap">カイポケ転記アプリ 14.4　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
 
 <script>
 function kaipokeTenki() {
@@ -389,7 +390,7 @@ function kaipokeTenki() {
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.3'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.4'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -768,8 +769,28 @@ function kaipokeTenki() {
     }, 1600);
   }
 
+  // ---- 有料老人ホームの分は入れない ----
+  // 「本人・家族の満足度（事業所名）」が有料老人ホームのときは、その事業所名と、続く備考・評価をまとめてはずす
+  // （介護保険のサービスではないので、モニタリング表には載せない）
+  var FACILITY = /有料老人ホーム/;
+  var droppedFacility = [];
+  function dropFacility(items) {
+    var out = [], dropping = false;
+    droppedFacility = [];
+    items.forEach(function (it) {
+      var n = norm(it.name);
+      var isSat = n.indexOf('満足度') >= 0, isOffice = isSat && n.indexOf('事業所') >= 0;
+      if (isOffice) {
+        dropping = FACILITY.test(it.body);
+        if (dropping) droppedFacility.push(it.body.trim());
+      } else if (!isSat) dropping = false;
+      if (!dropping) out.push(it);
+    });
+    return out;
+  }
+
   function run(text) {
-    var items = parse(text);
+    var items = dropFacility(parse(text));
     if (!items.length) {
       input.style.display = ''; load.style.display = '';
       status.textContent = '項目が見つかりません。AIの出力が「@@@項目名|||」の形になっているか確認してください。\n下の枠に貼り付けて（Ctrl+V）「読み込む」を押すこともできます。';
@@ -833,7 +854,7 @@ function kaipokeTenki() {
     });
     currentItems = items;
     render();
-    status.textContent = '確かめてから、カイポケで保存してください';
+    status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
