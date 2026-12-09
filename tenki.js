@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '14.8'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.0'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -497,6 +497,104 @@
     }, 1600);
   }
 
+  // ---- 丸いボタン（ラジオボタン）：例「目標 達成/未達成」→「達成」「未達成」 ----
+  function radioLabel(r) {
+    var t = '';
+    if (r.labels && r.labels.length) t = r.labels[0].textContent;
+    else {
+      var nx = r.nextSibling;
+      while (nx && nx.nodeType === 3 && !nx.data.trim()) nx = nx.nextSibling;
+      if (nx) t = nx.nodeType === 3 ? nx.data : (/^(LABEL|SPAN)$/.test(nx.tagName) ? nx.textContent : '');
+    }
+    return norm(t);
+  }
+  // 見出しの下にある丸いボタンを、組ごとに上から並べて返す
+  function radioGroupsFor(name) {
+    var key = norm(name), groups = [], found = false;
+    if (!key || key.length < 4) return groups;
+    allDocs.forEach(function (d) {
+      [].forEach.call(d.querySelectorAll('th,td,div,span'), function (c) {
+        if (found || c.closest('[data-kp-panel]') || c.querySelector('select,textarea,input')) return;
+        var t = norm(c.textContent);
+        if (!t || t.length > 30) return;
+        var sim = similarity(t, key);
+        if (sim < 3 && Math.min(t.length, key.length) < 4) return;
+        if (sim < 0.8) return;
+        var r = c.getBoundingClientRect();
+        if (!r.width) return;
+        var scope = c.closest('table') || c.parentElement;
+        for (var k = 0; k < 4 && scope && !scope.querySelector('input[type=radio]'); k++) scope = scope.parentElement;
+        if (!scope) return;
+        var rs = [].filter.call(scope.querySelectorAll('input[type=radio]'), function (x) {
+          var q = x.getBoundingClientRect(), cx = q.left + q.width / 2;
+          return q.width > 0 && q.top >= r.bottom - 4 && cx >= r.left - 4 && cx <= r.right + 4;
+        });
+        if (!rs.length) return;
+        found = true;
+        var byName = {};
+        rs.forEach(function (x) {
+          var n = x.name || ('_' + groups.length);
+          if (!byName[n]) { byName[n] = []; groups.push(byName[n]); }
+          byName[n].push(x);
+        });
+        groups.sort(function (a, b) { return a[0].getBoundingClientRect().top - b[0].getBoundingClientRect().top; });
+      });
+    });
+    return groups;
+  }
+  function radioFor(group, body) {
+    var b = norm(body);
+    return group.filter(function (x) { return radioLabel(x) === b; })[0] || null;
+  }
+  function radioBox(r) { return r.closest('td') || r.parentElement; }
+  function putRadio(r, group) {
+    if (!history.some(function (h) { return h.group === group; })) {
+      history.push({ f: r, group: group, prev: group.filter(function (x) { return x.checked; })[0] || null });
+    }
+    if (!r.checked) r.click();
+    var box = radioBox(r);
+    box.style.outline = '2px solid #34c759'; box.style.outlineOffset = '-2px';
+    if (marked.indexOf(box) < 0) marked.push(box);
+    refreshTools();
+  }
+
+  // ---- サービス評価表：目標ごとに画面が分かれているので、その画面の目標に合う分だけ入れる ----
+  // 評価表の画面でなければ ''、目標がまだ空なら '\u0000' を返す
+  function pageGoal() {
+    var v = '';
+    allDocs.forEach(function (d) {
+      if (v || !d.body || (d.body.textContent || '').indexOf('目標達成しない原因') < 0) return;
+      [].forEach.call(d.querySelectorAll('th,td'), function (c) {
+        if (v || c.closest('[data-kp-panel]') || norm(c.textContent) !== '目標') return;
+        var tr = c.closest('tr');
+        var f = tr && [].filter.call(tr.querySelectorAll('textarea,input[type=text]'), function (x) { return !c.contains(x); })[0];
+        if (f) v = (f.value || '').trim();
+      });
+      if (!v) v = '\u0000';
+    });
+    return v;
+  }
+  var goalNote = '';
+  function pickGoalSection(items) {
+    goalNote = '';
+    var g = pageGoal();
+    if (!g) return items;
+    // 「@@@目標|||…」ごとに区切る（目標の欄は画面で選んだものなので、書きかえない）
+    var secs = [], cur = null;
+    items.forEach(function (it) {
+      if (norm(it.name) === '目標') { cur = { goal: it.body, items: [] }; secs.push(cur); return; }
+      if (!cur) { cur = { goal: '', items: [] }; secs.push(cur); }
+      cur.items.push(it);
+    });
+    if (secs.length <= 1) return secs.length ? secs[0].items : items;
+    if (g === '\u0000') { goalNote = '先に「支援計画表の目標を選択」で目標を選んでから、もう一度押してください。'; return []; }
+    var key = norm(g), best = null, bs = -1;
+    secs.forEach(function (sc) { var v = similarity(norm(sc.goal), key); if (v > bs) { bs = v; best = sc; } });
+    if (bs < 0.5) { goalNote = 'この画面の目標に合う分が、AIの文章の中に見つかりませんでした。'; return []; }
+    goalNote = '目標「' + (best.goal.length > 16 ? best.goal.slice(0, 16) + '…' : best.goal) + '」の分を入れました。';
+    return best.items;
+  }
+
   // ---- 有料老人ホームの分は入れない ----
   // 「本人・家族の満足度（事業所名）」が有料老人ホームのときは、その事業所名と、続く備考・評価をまとめてはずす
   // （介護保険のサービスではないので、モニタリング表には載せない）
@@ -518,7 +616,13 @@
   }
 
   function run(text) {
-    var items = dropFacility(parse(text));
+    var parsed = parse(text);
+    var items = pickGoalSection(dropFacility(parsed));
+    if (!items.length && parsed.length && goalNote) {
+      input.style.display = 'none'; load.style.display = 'none';
+      status.textContent = goalNote;
+      return;
+    }
     if (!items.length) {
       input.style.display = ''; load.style.display = '';
       status.textContent = '項目が見つかりません。AIの出力が「@@@項目名|||」の形になっているか確認してください。\n下の枠に貼り付けて（Ctrl+V）「読み込む」を押すこともできます。';
@@ -531,7 +635,7 @@
     itemKeys = items.map(function (it) { return norm(it.name); });
     var used = [], usedSel = [], occ = {};
     items.forEach(function (it, idx) {
-      it.done = false; it.field = null; it.sel = null;
+      it.done = false; it.field = null; it.sel = null; it.radio = null;
       // 同じ項目名の何番目か（空欄の項目も数える。ドロップダウンを上から何番目に入れるかに使う）
       var nth = occ[it.name] = (occ[it.name] || 0) + 1;
       it.nth = nth;
@@ -539,7 +643,8 @@
       it.skip = isEmptyNote(it.body) || !it.body.trim();
       // 「（評価）」の項目は、同じ行のドロップダウンを選ぶ
       // 例：本人・家族の満足度（評価）→ その前の事業所名・備考と同じ行、利用者の変化（利用者自身・評価）→ その行
-      var ev = it.name.match(/^(.*?)[（(]([^）)]*)評価[）)]\s*$/);
+      // （「目標達成しない原因（計画作成者の評価）」のような長い文章は、評価のドロップダウンではないので除く）
+      var ev = it.body.trim().length <= 10 && it.name.match(/^(.*?)[（(]([^）)]*)評価[）)]\s*$/);
       if (ev) {
         var inner = ev[2].replace(/[・、\s]+$/, '');
         var baseName = ev[1] + (inner ? '（' + inner + '）' : ''), base = norm(baseName);
@@ -570,13 +675,23 @@
         return;
       }
       if (sels.length && isBlankChoice(it.body)) { it.skip = true; return; }
+      // 丸いボタン（「達成」「未達成」など）
+      if (it.body.trim().length <= 10) {
+        var grp = radioGroupsFor(it.name)[nth - 1];
+        if (grp) {
+          var rb = radioFor(grp, it.body);
+          if (rb) { it.radio = rb; it.group = grp; return; }
+          if (isBlankChoice(it.body)) { it.skip = true; return; }
+        }
+      }
       // 「特記事項なし」で入れない項目も、欄は使ったことにする（後ろの項目の順番がずれないように）
       it.field = fieldsFor(it.name, used)[0] || null;
       if (it.field) used.push(it.field);
     });
     items.forEach(function (it) { it.total = occ[it.name]; });
-    var targets = items.filter(function (it) { return !it.skip && (it.field || it.sel); });
+    var targets = items.filter(function (it) { return !it.skip && (it.field || it.sel || it.radio); });
     var filled = targets.filter(function (it) {
+      if (it.radio) { var on = it.group.filter(function (x) { return x.checked; })[0]; return on && on !== it.radio && radioLabel(on) !== '未選択'; }
       if (it.sel) return it.sel.selectedIndex > 0 && it.sel.value !== it.opt.value;
       var v = valueOf(it.field); return v && v.trim() && v !== fixChars(it.body);
     });
@@ -586,15 +701,15 @@
     items.forEach(function (it) {
       if (it.skip) return;
       if (targets.indexOf(it) >= 0) {
-        if (it.sel) putSelect(it.sel, it.opt); else put(it.field, it.body);
+        if (it.radio) putRadio(it.radio, it.group); else if (it.sel) putSelect(it.sel, it.opt); else put(it.field, it.body);
         it.done = true;
-      } else { it.field = null; it.sel = null; }
+      } else { it.field = null; it.sel = null; it.radio = null; }
     });
     currentItems = items;
     render();
     var blanks = items.some(function (it) { return it.skip; });
     status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') +
-      (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
+      (goalNote ? goalNote + '\n' : '') + (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
@@ -695,13 +810,18 @@
     if (!history.length) return;
     if (!confirm('アプリが入れた ' + history.length + ' か所の欄を、入れる前の状態に戻します。よろしいですか？\n（入れたあとに手で直した文も消えます）')) return;
     history.forEach(function (h) {
+      if (h.group) {
+        if (h.prev) h.prev.click(); else h.group.forEach(function (x) { x.checked = false; });
+        var bx = radioBox(h.f); bx.style.outline = ''; bx.style.outlineOffset = '';
+        return;
+      }
       h.f.removeEventListener('input', onEdit);
       setValue(h.f, h.prev);
       h.f.style.outline = ''; h.f.style.outlineOffset = '';
     });
     var n = history.length;
     history = []; marked = []; flagged = [];
-    currentItems.forEach(function (it) { it.done = false; it.field = null; it.sel = null; });
+    currentItems.forEach(function (it) { it.done = false; it.field = null; it.sel = null; it.radio = null; });
     if (currentItems.length) render();
     refreshTools();
     status.textContent = n + ' か所の欄を、入れる前の状態に戻しました。\nもう一度入れるときは、「↻ 読み直す」を押してください。';
