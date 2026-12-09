@@ -586,13 +586,19 @@
       if (!cur) { cur = { goal: '', items: [] }; secs.push(cur); }
       cur.items.push(it);
     });
-    if (secs.length <= 1) return secs.length ? secs[0].items : items;
+    if (secs.length <= 1) return achieved(secs.length ? secs[0].items : items);
     if (g === '\u0000') { goalNote = '先に「支援計画表の目標を選択」で目標を選んでから、もう一度押してください。'; return []; }
     var key = norm(g), best = null, bs = -1;
     secs.forEach(function (sc) { var v = similarity(norm(sc.goal), key); if (v > bs) { bs = v; best = sc; } });
     if (bs < 0.5) { goalNote = 'この画面の目標に合う分が、AIの文章の中に見つかりませんでした。'; return []; }
     goalNote = '目標「' + (best.goal.length > 16 ? best.goal.slice(0, 16) + '…' : best.goal) + '」の分を入れました。';
-    return best.items;
+    return achieved(best.items);
+  }
+  // 「達成」のときは、「目標達成しない原因」の欄は書かない（AIが書いていても入れない）
+  function achieved(list) {
+    var ok = list.some(function (it) { return /達成\/?未達成|達成未達成/.test(norm(it.name)) && norm(it.body) === '達成'; });
+    if (!ok) return list;
+    return list.filter(function (it) { return norm(it.name).indexOf('目標達成しない原因') < 0; });
   }
 
   // ---- 有料老人ホームの分は入れない ----
