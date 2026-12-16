@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.1'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.2'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -584,6 +584,39 @@
     return hit;
   }
 
+  // 「*1」の欄（介護保険が使えるかどうか）は、AIには「介護保険の適用」と書いてもらう
+  function radioNames(name) {
+    var k = norm(name).normalize('NFKC');
+    if (/^(介護保険の適用|介護保険適用|介護保険の対象|[*※]1)$/.test(k)) return ['*1', '＊1', '※1'];
+    return [name];
+  }
+  // 「介護サービス：通所型サービス」のように、丸いボタンと、その横で選ぶものを「：」で区切って書いたもの
+  function splitChoice(body) {
+    var m = body.match(/^([^：:]{1,10})[：:]\s*([\s\S]+)$/);
+    return m ? { label: m[1].trim(), sub: m[2].trim() } : { label: body.trim(), sub: '' };
+  }
+  // 丸いボタンのすぐ後ろ（次の丸いボタンより前）にある、ドロップダウンか入力欄
+  function controlAfter(r) {
+    var d = r.ownerDocument, w = d.createTreeWalker(d.body, NodeFilter.SHOW_ELEMENT, null, false), n;
+    w.currentNode = r;
+    while ((n = w.nextNode())) {
+      if (n.tagName === 'INPUT' && n.type === 'radio') return null;
+      if (n.tagName === 'SELECT' || n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && /^(text|)$/i.test(n.type))) return n;
+    }
+    return null;
+  }
+  // ドロップダウンの中から、AIの言葉にいちばん近い選択肢（「福祉用具貸与」→「介護予防福祉用具貸与」など）
+  function closestOption(sel, text) {
+    var key = norm(text).normalize('NFKC'), best = null, bs = 0;
+    [].forEach.call(sel.options, function (o) {
+      var t = norm(o.text).normalize('NFKC');
+      if (!t) return;
+      var v = similarity(t, key);
+      if (v > bs) { bs = v; best = o; }
+    });
+    return bs >= 0.5 ? best : null;
+  }
+
   // ---- 利用者基本情報：表と裏で画面が分かれているので、その画面の分だけ入れる ----
   // AIの文章に「@@@【表】|||」「@@@【裏】|||」の区切りがあれば使う
   var sideNote = '';
@@ -738,12 +771,24 @@
         return;
       }
       if (sels.length && isBlankChoice(it.body)) { it.skip = true; return; }
-      // 丸いボタン（「達成」「未達成」など）
-      if (it.body.trim().length <= 10) {
-        var grp = radioGroupsFor(it.name)[nth - 1] || radioGroupAfter(it.name, nth);
+      // 丸いボタン（「達成」「未達成」など。「介護サービス：通所型サービス」のように横で選ぶものも）
+      var ch = splitChoice(it.body);
+      if (ch.label.length <= 10) {
+        var grp = null;
+        radioNames(it.name).some(function (nm) { grp = radioGroupsFor(nm)[nth - 1] || radioGroupAfter(nm, nth); return grp; });
         if (grp) {
-          var rb = radioFor(grp, it.body);
-          if (rb) { it.radio = rb; it.group = grp; return; }
+          var rb = radioFor(grp, ch.label);
+          if (rb) {
+            it.radio = rb; it.group = grp;
+            if (ch.sub) {
+              var ctl = controlAfter(rb);
+              if (ctl && ctl.tagName === 'SELECT') { it.subSel = ctl; it.subOpt = closestOption(ctl, ch.sub); if (!it.subOpt) it.subMiss = ch.sub; }
+              else if (ctl) it.subField = ctl;
+              else it.subMiss = ch.sub;
+              it.subText = ch.sub;
+            }
+            return;
+          }
           if (isBlankChoice(it.body)) { it.skip = true; return; }
         }
       }
@@ -754,7 +799,7 @@
     items.forEach(function (it) { it.total = occ[it.name]; });
     var targets = items.filter(function (it) { return !it.skip && (it.field || it.sel || it.radio); });
     var filled = targets.filter(function (it) {
-      if (it.radio) { var on = it.group.filter(function (x) { return x.checked; })[0]; return on && on !== it.radio && radioLabel(on) !== '未選択'; }
+      if (it.radio) { var on = it.group.filter(function (x) { return x.checked; })[0]; return on && on !== it.radio && radioLabel(on) !== '未選択' && !on.defaultChecked; }
       if (it.sel) return it.sel.selectedIndex > 0 && it.sel.value !== it.opt.value;
       var v = valueOf(it.field); return v && v.trim() && v !== fixChars(it.body);
     });
@@ -764,15 +809,20 @@
     items.forEach(function (it) {
       if (it.skip) return;
       if (targets.indexOf(it) >= 0) {
-        if (it.radio) putRadio(it.radio, it.group); else if (it.sel) putSelect(it.sel, it.opt); else put(it.field, it.body);
+        if (it.radio) {
+          putRadio(it.radio, it.group);
+          if (it.subSel && it.subOpt) putSelect(it.subSel, it.subOpt);
+          if (it.subField) put(it.subField, it.subText);
+        } else if (it.sel) putSelect(it.sel, it.opt); else put(it.field, it.body);
         it.done = true;
       } else { it.field = null; it.sel = null; it.radio = null; }
     });
     currentItems = items;
     render();
     var blanks = items.some(function (it) { return it.skip; });
+    var subMiss = items.filter(function (it) { return it.done && it.subMiss; }).map(function (it) { return it.subMiss; });
     status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') +
-      (goalNote ? goalNote + '\n' : '') + (sideNote ? sideNote + '\n' : '') + (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
+      (goalNote ? goalNote + '\n' : '') + (sideNote ? sideNote + '\n' : '') + (subMiss.length ? '「' + subMiss.join('」「') + '」は選択肢に見つからなかったので、横の欄は自分で選んでください。\n' : '') + (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
