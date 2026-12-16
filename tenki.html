@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>15.2 カイポケ転記アプリ</title>
+<title>15.3 カイポケ転記アプリ</title>
 <style>
   /* 余白を大きく取り、黒と白のセクションを交互に置く、製品紹介ページの構成 */
   :root {
@@ -151,7 +151,7 @@
         </div>
       </div>
       <div class="float">
-        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 15.2</small></span><i>×</i></div>
+        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 15.3</small></span><i>×</i></div>
         <div class="msg">4 項目を入れました（緑の枠の欄）。内容を確認してから、カイポケで保存してください。</div>
         <div class="it"><b>✓ 区分</b><small>健康状態</small></div>
         <div class="it"><b>✓ 内容</b><small>高血圧で月1回通院している。</small></div>
@@ -219,9 +219,9 @@
       <div class="card"><span class="no">3</span><p>欄に文章が自動で入ります。入った欄は<b>緑の枠</b>で囲まれます。<small>文章が長すぎる欄は<b>赤い枠</b>になります。間違えたときは、窓の下の「↩︎ 元に戻す」で入れる前に戻せます。</small></p></div>
       <div class="card"><span class="no">4</span><p>内容を確認して、<b>カイポケの保存はご自身で押してください。</b></p></div>
     </div>
-    <h3 style="font-size:22px;margin-top:40px">15.2で変わったこと</h3>
+    <h3 style="font-size:22px;margin-top:40px">15.3で変わったこと</h3>
     <div class="cards">
-      <div class="q"><h3>予防プランのサービスの欄</h3><p>予防プラン3枚目の「*1（はい／いいえ）」「サービス種別」「サービス提供者」と、その横のドロップダウン、「頻度」「期間」にも入ります。</p></div>
+      <div class="q"><h3>予防プランのサービスの欄</h3><p>予防プラン3枚目の「本人の取組」「家族・地域の支援」「介護保険サービス」の行ごとに、「*1（はい／いいえ）」「サービス種別」「サービス提供者」と、その横のドロップダウン、「頻度」「期間」にも入ります。サービス種別は予防のついたもの（予防通所リハなど）を選び、「デイケア」「ヘルパー」などの呼び名でも選べます。</p></div>
       <div class="q"><h3>利用者基本情報に対応</h3><p>要支援の利用者基本情報の表・裏に入れられるようになりました。見出しの右や「浴室（○有 ○無）」のような丸いボタンも選びます。</p></div>
       <div class="q"><h3>サービス評価表に対応</h3><p>目標を選んだあとの画面で押すと、AIの文章の中からその目標の分を探して、目標達成状況・達成／未達成・原因（2つ）・今後の方針に入れます。「達成」のときは、原因の欄は空のままにします。</p></div>
       <div class="q"><h3>評価がずれない</h3><p>プラン実践状況・目標達成状況で、途中に空欄があっても、「実施」「達成」は原案と同じ行に入ります（上につまってずれません）。</p></div>
@@ -290,7 +290,7 @@
   </div>
 </section>
 
-<footer><div class="wrap">カイポケ転記アプリ 15.2　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
+<footer><div class="wrap">カイポケ転記アプリ 15.3　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
 
 <script>
 function kaipokeTenki() {
@@ -397,7 +397,7 @@ function kaipokeTenki() {
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.2'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.3'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -901,12 +901,24 @@ function kaipokeTenki() {
     return null;
   }
   // ドロップダウンの中から、AIの言葉にいちばん近い選択肢（「福祉用具貸与」→「介護予防福祉用具貸与」など）
+  // よく使う呼び名を、カイポケの選択肢の言葉に直す（「デイケア」→「通所リハ」など）
+  var NICK = [
+    [/デイケア/g, '通所リハ'], [/デイサービス|デイ(?!ケア)/g, '通所介護'], [/ヘルパー|ホームヘルプ/g, '訪問介護'],
+    [/(福祉用具)?レンタル/g, '福祉用具貸与'], [/ショートステイ|ショート/g, '短期入所'], [/訪問看護ステーション|訪看/g, '訪問看護']
+  ];
+  // ドロップダウンの中から、AIの言葉にいちばん近い選択肢を選ぶ
+  // 予防プランの画面なので、「通所リハ」と「予防通所リハ」があれば予防のほうを選ぶ
   function closestOption(sel, text) {
-    var key = norm(text).normalize('NFKC'), best = null, bs = 0;
+    var t0 = text;
+    NICK.forEach(function (n) { t0 = t0.replace(n[0], n[1]); });
+    var keys = [text, t0].map(function (k) { return norm(k).normalize('NFKC'); });
+    keys = keys.concat(keys.filter(function (k) { return k.indexOf('予防') < 0; }).map(function (k) { return '予防' + k; }));
+    var best = null, bs = 0;
     [].forEach.call(sel.options, function (o) {
       var t = norm(o.text).normalize('NFKC');
-      if (!t) return;
-      var v = similarity(t, key);
+      if (!t || /^[\-－ー―—‐]+$/.test(t)) return;
+      var v = Math.max.apply(null, keys.map(function (k) { return similarity(t, k); }));
+      if (v >= 0.5 && t.indexOf('予防') >= 0) v += 0.05;
       if (v > bs) { bs = v; best = o; }
     });
     return bs >= 0.5 ? best : null;

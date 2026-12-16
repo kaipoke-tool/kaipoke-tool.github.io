@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.2'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.3'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -606,12 +606,24 @@
     return null;
   }
   // ドロップダウンの中から、AIの言葉にいちばん近い選択肢（「福祉用具貸与」→「介護予防福祉用具貸与」など）
+  // よく使う呼び名を、カイポケの選択肢の言葉に直す（「デイケア」→「通所リハ」など）
+  var NICK = [
+    [/デイケア/g, '通所リハ'], [/デイサービス|デイ(?!ケア)/g, '通所介護'], [/ヘルパー|ホームヘルプ/g, '訪問介護'],
+    [/(福祉用具)?レンタル/g, '福祉用具貸与'], [/ショートステイ|ショート/g, '短期入所'], [/訪問看護ステーション|訪看/g, '訪問看護']
+  ];
+  // ドロップダウンの中から、AIの言葉にいちばん近い選択肢を選ぶ
+  // 予防プランの画面なので、「通所リハ」と「予防通所リハ」があれば予防のほうを選ぶ
   function closestOption(sel, text) {
-    var key = norm(text).normalize('NFKC'), best = null, bs = 0;
+    var t0 = text;
+    NICK.forEach(function (n) { t0 = t0.replace(n[0], n[1]); });
+    var keys = [text, t0].map(function (k) { return norm(k).normalize('NFKC'); });
+    keys = keys.concat(keys.filter(function (k) { return k.indexOf('予防') < 0; }).map(function (k) { return '予防' + k; }));
+    var best = null, bs = 0;
     [].forEach.call(sel.options, function (o) {
       var t = norm(o.text).normalize('NFKC');
-      if (!t) return;
-      var v = similarity(t, key);
+      if (!t || /^[\-－ー―—‐]+$/.test(t)) return;
+      var v = Math.max.apply(null, keys.map(function (k) { return similarity(t, k); }));
+      if (v >= 0.5 && t.indexOf('予防') >= 0) v += 0.05;
       if (v > bs) { bs = v; best = o; }
     });
     return bs >= 0.5 ? best : null;
