@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.0'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.1'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -511,7 +511,7 @@
   // 見出しの下にある丸いボタンを、組ごとに上から並べて返す
   function radioGroupsFor(name) {
     var key = norm(name), groups = [], found = false;
-    if (!key || key.length < 4) return groups;
+    if (!key || key.length < 2) return groups;
     allDocs.forEach(function (d) {
       [].forEach.call(d.querySelectorAll('th,td,div,span'), function (c) {
         if (found || c.closest('[data-kp-panel]') || c.querySelector('select,textarea,input')) return;
@@ -543,8 +543,65 @@
     return groups;
   }
   function radioFor(group, body) {
-    var b = norm(body);
-    return group.filter(function (x) { return radioLabel(x) === b; })[0] || null;
+    // 「Ⅱa」と「IIa」、全角と半角の違いは同じとみなす
+    var nf = function (t) { return t.normalize('NFKC').toUpperCase(); };
+    var b = nf(norm(body));
+    return group.filter(function (x) { return nf(radioLabel(x)) === b; })[0] || null;
+  }
+  // 見出しの右や、同じ行の中にある丸いボタン（例：「相談方法 ○来所 ○電話」「浴室（○有 ○無）」）
+  // 見出しの文字のすぐ後ろにある丸いボタンの組を、n 番目まで探して返す
+  function radioGroupAfter(name, nth) {
+    var key = norm(name).replace(/[*＊]/g, ''), hit = null;
+    if (!key || key.length < 2) return null;
+    allDocs.forEach(function (d) {
+      if (hit) return;
+      var w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT, null, false), node, anchors = [];
+      while ((node = w.nextNode())) {
+        var pe = node.parentElement;
+        if (!pe || pe.closest('[data-kp-panel],label,option,script,style')) continue;
+        var t = norm(node.data).replace(/[*＊]/g, '');
+        // 「｜自室（」のように前に区切りの記号があっても、見出しで終わっていれば同じとみなす
+        if (t === key || (t.length > key.length && t.slice(-key.length) === key && !/[一-龥ぁ-んァ-ヶA-Za-z0-9０-９]/.test(t.charAt(t.length - key.length - 1)))) { anchors.push(node); continue; }
+        // 見出しが2行に分かれているとき（「障害高齢者の」「日常生活自立度」）は、枠の中の文字全体で比べる
+        var cell = pe.closest('th,td');
+        if (cell && !cell.querySelector('input,select,textarea') && norm(cell.textContent).replace(/[*＊]/g, '') === key && anchors.indexOf(cell) < 0) anchors.push(cell);
+      }
+      anchors.some(function (a) {
+        var row = (a.nodeType === 3 ? a.parentElement : a).closest('tr');
+        var radios = [].filter.call(d.querySelectorAll('input[type=radio]'), function (r) {
+          return r.getBoundingClientRect().width > 0 && (a.compareDocumentPosition(r) & 4) && (!row || row.contains(r));
+        });
+        if (!radios.length) return false;
+        var names = [];
+        radios.forEach(function (r) { if (names.indexOf(r.name) < 0) names.push(r.name); });
+        var nm = names[nth - 1];
+        if (!nm) return false;
+        // 同じ名前の組は、行の外のものも含める（「自室（○有 _階 ○無）」のように分かれている場合）
+        hit = [].filter.call(d.querySelectorAll('input[type=radio]'), function (r) { return r.name === nm; });
+        return true;
+      });
+    });
+    return hit;
+  }
+
+  // ---- 利用者基本情報：表と裏で画面が分かれているので、その画面の分だけ入れる ----
+  // AIの文章に「@@@【表】|||」「@@@【裏】|||」の区切りがあれば使う
+  var sideNote = '';
+  function pickPageSide(items) {
+    sideNote = '';
+    var has = items.some(function (it) { return /^【(表|裏)】$/.test(it.name.trim()); });
+    if (!has) return items;
+    var text = '';
+    allDocs.forEach(function (d) { if (d.body) text += d.body.textContent; });
+    var side = (text.indexOf('今までの生活') >= 0 && text.indexOf('友人') >= 0) ? '裏' : '表';
+    var cur = null, out = [];
+    items.forEach(function (it) {
+      var m = it.name.trim().match(/^【(表|裏)】$/);
+      if (m) { cur = m[1]; return; }
+      if (cur === null || cur === side) out.push(it);
+    });
+    sideNote = side + 'の画面の分を入れました。' + (side === '表' ? '裏の画面を開いたら、もう一度押してください。' : '');
+    return out;
   }
   function radioBox(r) { return r.closest('td') || r.parentElement; }
   function putRadio(r, group) {
@@ -623,7 +680,7 @@
 
   function run(text) {
     var parsed = parse(text);
-    var items = pickGoalSection(dropFacility(parsed));
+    var items = pickPageSide(pickGoalSection(dropFacility(parsed)));
     if (!items.length && parsed.length && goalNote) {
       input.style.display = 'none'; load.style.display = 'none';
       status.textContent = goalNote;
@@ -683,7 +740,7 @@
       if (sels.length && isBlankChoice(it.body)) { it.skip = true; return; }
       // 丸いボタン（「達成」「未達成」など）
       if (it.body.trim().length <= 10) {
-        var grp = radioGroupsFor(it.name)[nth - 1];
+        var grp = radioGroupsFor(it.name)[nth - 1] || radioGroupAfter(it.name, nth);
         if (grp) {
           var rb = radioFor(grp, it.body);
           if (rb) { it.radio = rb; it.group = grp; return; }
@@ -715,7 +772,7 @@
     render();
     var blanks = items.some(function (it) { return it.skip; });
     status.textContent = (droppedFacility.length ? '「' + droppedFacility.join('」「') + '」は介護保険のサービスではないので、入れませんでした。\n' : '') +
-      (goalNote ? goalNote + '\n' : '') + (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
+      (goalNote ? goalNote + '\n' : '') + (sideNote ? sideNote + '\n' : '') + (blanks ? '空欄のままの所は、内容から読み取れなかった部分です。\n' : '') + '確かめてから、カイポケで保存してください';
   }
 
   // 入れた数・長すぎる欄・入らなかった項目を、窓に出し直す
