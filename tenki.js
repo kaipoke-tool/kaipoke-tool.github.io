@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.4'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.5'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -509,13 +509,15 @@
     return norm(t);
   }
   // 見出しの下にある丸いボタンを、組ごとに上から並べて返す
+  // 見出しを比べるときは、全角・半角（「＊１」と「*1」）や「※」の違いを同じとみなす
+  function hnorm(t) { return norm(t).normalize('NFKC').replace(/[*※]/g, '*'); }
   function radioGroupsFor(name) {
-    var key = norm(name), groups = [], found = false;
+    var key = hnorm(name), groups = [], found = false;
     if (!key || key.length < 2) return groups;
     allDocs.forEach(function (d) {
       [].forEach.call(d.querySelectorAll('th,td,div,span'), function (c) {
         if (found || c.closest('[data-kp-panel]') || c.querySelector('select,textarea,input')) return;
-        var t = norm(c.textContent);
+        var t = hnorm(c.textContent);
         if (!t || t.length > 30) return;
         var sim = similarity(t, key);
         if (sim < 3 && Math.min(t.length, key.length) < 4) return;
@@ -551,7 +553,7 @@
   // 見出しの右や、同じ行の中にある丸いボタン（例：「相談方法 ○来所 ○電話」「浴室（○有 ○無）」）
   // 見出しの文字のすぐ後ろにある丸いボタンの組を、n 番目まで探して返す
   function radioGroupAfter(name, nth) {
-    var key = norm(name).replace(/[*＊]/g, ''), hit = null;
+    var key = hnorm(name).replace(/\*$/, ''), hit = null;
     if (!key || key.length < 2) return null;
     allDocs.forEach(function (d) {
       if (hit) return;
@@ -559,12 +561,12 @@
       while ((node = w.nextNode())) {
         var pe = node.parentElement;
         if (!pe || pe.closest('[data-kp-panel],label,option,script,style')) continue;
-        var t = norm(node.data).replace(/[*＊]/g, '');
+        var t = hnorm(node.data).replace(/\*$/, '');
         // 「｜自室（」のように前に区切りの記号があっても、見出しで終わっていれば同じとみなす
         if (t === key || (t.length > key.length && t.slice(-key.length) === key && !/[一-龥ぁ-んァ-ヶA-Za-z0-9０-９]/.test(t.charAt(t.length - key.length - 1)))) { anchors.push(node); continue; }
         // 見出しが2行に分かれているとき（「障害高齢者の」「日常生活自立度」）は、枠の中の文字全体で比べる
         var cell = pe.closest('th,td');
-        if (cell && !cell.querySelector('input,select,textarea') && norm(cell.textContent).replace(/[*＊]/g, '') === key && anchors.indexOf(cell) < 0) anchors.push(cell);
+        if (cell && !cell.querySelector('input,select,textarea') && hnorm(cell.textContent).replace(/\*$/, '') === key && anchors.indexOf(cell) < 0) anchors.push(cell);
       }
       anchors.some(function (a) {
         var row = (a.nodeType === 3 ? a.parentElement : a).closest('tr');
@@ -753,6 +755,11 @@
     // 自動で入れる先を決める（同じ項目名が2回目なら、まだ使っていない次の欄）
     itemKeys = items.map(function (it) { return norm(it.name); });
     var used = [], usedSel = [], occ = {};
+    // 予防プラン3ページ目：「本人の取組」「家族・地域の支援…」「介護保険サービス」の直後のサービスの欄は、その文章と同じ行に入れる
+    var ROW_HEAD = /^(本人の取組|家族・地域の支援、民間サービス等|介護保険サービス)$/;
+    var ROW_ITEM = /^(介護保険の適用|介護保険適用|[*＊※]1|サービス種別|サービス提供者|頻度|期間)$/;
+    var anchorRow = null;
+    var inRow = function (el) { return !anchorRow || anchorRow.contains(el); };
     items.forEach(function (it, idx) {
       it.done = false; it.field = null; it.sel = null; it.radio = null;
       // 同じ項目名の何番目か（空欄の項目も数える。ドロップダウンを上から何番目に入れるかに使う）
@@ -798,7 +805,13 @@
       var ch = splitChoice(it.body);
       if (ch.label.length <= 10) {
         var grp = null;
-        radioNames(it.name).some(function (nm) { grp = radioGroupsFor(nm)[nth - 1] || radioGroupAfter(nm, nth); return grp; });
+        var rowMode = anchorRow && ROW_ITEM.test(norm(it.name).normalize('NFKC'));
+        radioNames(it.name).some(function (nm) {
+          if (rowMode) {
+            grp = radioGroupsFor(nm).filter(function (g) { return inRow(g[0]); })[0] || null;
+          } else grp = radioGroupsFor(nm)[nth - 1] || radioGroupAfter(nm, nth);
+          return grp;
+        });
         if (grp) {
           var rb = radioFor(grp, ch.label);
           if (rb) {
@@ -816,7 +829,10 @@
         }
       }
       // 「特記事項なし」で入れない項目も、欄は使ったことにする（後ろの項目の順番がずれないように）
-      it.field = fieldsFor(it.name, used)[0] || null;
+      var cands = fieldsFor(it.name, used);
+      if (anchorRow && ROW_ITEM.test(norm(it.name))) cands = cands.filter(inRow);
+      it.field = cands[0] || null;
+      if (it.field && ROW_HEAD.test(norm(it.name) === norm('家族・地域の支援、民間サービス等') ? '家族・地域の支援、民間サービス等' : it.name.trim())) anchorRow = it.field.closest('tr');
       if (it.field) used.push(it.field);
     });
     items.forEach(function (it) { it.total = occ[it.name]; });
