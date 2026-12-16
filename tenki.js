@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.3'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.4'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -612,18 +612,29 @@
     [/(福祉用具)?レンタル/g, '福祉用具貸与'], [/ショートステイ|ショート/g, '短期入所'], [/訪問看護ステーション|訪看/g, '訪問看護']
   ];
   // ドロップダウンの中から、AIの言葉にいちばん近い選択肢を選ぶ
-  // 予防プランの画面なので、「通所リハ」と「予防通所リハ」があれば予防のほうを選ぶ
+  // カイポケの予防の選択肢は、頭に「予」がつく（「通所リハ」と「予通所リハ」など）。予防プランの画面なので、予のついたほうを選ぶ
   function closestOption(sel, text) {
     var t0 = text;
     NICK.forEach(function (n) { t0 = t0.replace(n[0], n[1]); });
-    var keys = [text, t0].map(function (k) { return norm(k).normalize('NFKC'); });
-    keys = keys.concat(keys.filter(function (k) { return k.indexOf('予防') < 0; }).map(function (k) { return '予防' + k; }));
+    // 総合事業のデイサービス・ヘルパーは、この事業所では「通所独自」「訪問独自」を使う
+    // （「独自/定率」「みなし」などと書いてあれば、その言葉のとおりに選ぶ）
+    if (!/独自|みなし|定率|定額/.test(t0)) {
+      t0 = t0.replace(/^(介護予防|予防|予)?(通所介護(相当サービス)?|通所型サービス)$/, '通所独自')
+             .replace(/^(介護予防|予防|予)?(訪問介護(相当サービス)?|訪問型サービス)$/, '訪問独自');
+    }
+    var keys = [];
+    [text, t0].forEach(function (k) {
+      k = norm(k).normalize('NFKC');
+      var base = k.replace(/^(介護予防|予防|予)/, '');
+      [k, base, '予' + base, '予防' + base].forEach(function (x) { if (x && keys.indexOf(x) < 0) keys.push(x); });
+    });
+    var isPrev = function (t) { return /^予|予防|独自|みなし/.test(t); };
     var best = null, bs = 0;
     [].forEach.call(sel.options, function (o) {
       var t = norm(o.text).normalize('NFKC');
       if (!t || /^[\-－ー―—‐]+$/.test(t)) return;
       var v = Math.max.apply(null, keys.map(function (k) { return similarity(t, k); }));
-      if (v >= 0.5 && t.indexOf('予防') >= 0) v += 0.05;
+      if (v >= 0.5 && isPrev(t)) v += 0.05;
       if (v > bs) { bs = v; best = o; }
     });
     return bs >= 0.5 ? best : null;
