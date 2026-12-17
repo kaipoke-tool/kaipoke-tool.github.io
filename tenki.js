@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.6'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.7'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -512,7 +512,7 @@
   }
   // 見出しの下にある丸いボタンを、組ごとに上から並べて返す
   // 見出しを比べるときは、全角・半角（「＊１」と「*1」）や「※」の違いを同じとみなす
-  function hnorm(t) { return norm(t).normalize('NFKC').replace(/[*※]/g, '*'); }
+  function hnorm(t) { return norm(t).normalize('NFKC').replace(/[*※]/g, '*').replace(/[〜～~]/g, '~'); }
   function radioGroupsFor(name) {
     var key = hnorm(name), groups = [], found = false;
     if (!key || key.length < 2) return groups;
@@ -572,6 +572,21 @@
         // 見出しが2行に分かれているとき（「障害高齢者の」「日常生活自立度」）は、枠の中の文字全体で比べる
         var cell = pe.closest('th,td');
         if (cell && !cell.querySelector('input,select,textarea') && hnorm(cell.textContent).replace(/\*$/, '') === key && anchors.indexOf(cell) < 0) anchors.push(cell);
+      }
+      // 長い質問の文（基本チェックリストなど）は、少し書き方がちがっても、いちばん近い文の行を使う
+      // （「同じ事を聞く」と「同じことを聞く」、「いわれますか」と「言われますか」など）
+      if (!anchors.length && key.length >= 10) {
+        var best = null, bs = 0;
+        [].forEach.call(d.querySelectorAll('td,th'), function (c) {
+          if (c.closest('[data-kp-panel]') || c.querySelector('input,select,textarea')) return;
+          var tr = c.closest('tr');
+          if (!tr || !tr.querySelector('input[type=radio]')) return;
+          var t = hnorm(c.textContent);
+          if (t.length < 8 || t.length > 120) return;
+          var v = similarity(t, key);
+          if (v > bs) { bs = v; best = c; }
+        });
+        if (best && bs >= 0.7) anchors.push(best);
       }
       anchors.some(function (a) {
         var row = (a.nodeType === 3 ? a.parentElement : a).closest('tr');
