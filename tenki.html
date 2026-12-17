@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>15.5 カイポケ転記アプリ</title>
+<title>15.6 カイポケ転記アプリ</title>
 <style>
   /* 余白を大きく取り、黒と白のセクションを交互に置く、製品紹介ページの構成 */
   :root {
@@ -151,7 +151,7 @@
         </div>
       </div>
       <div class="float">
-        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 15.5</small></span><i>×</i></div>
+        <div class="t"><span class="ic"></span><span class="nm">カイポケ転記アプリ<small> 15.6</small></span><i>×</i></div>
         <div class="msg">4 項目を入れました（緑の枠の欄）。内容を確認してから、カイポケで保存してください。</div>
         <div class="it"><b>✓ 区分</b><small>健康状態</small></div>
         <div class="it"><b>✓ 内容</b><small>高血圧で月1回通院している。</small></div>
@@ -219,8 +219,9 @@
       <div class="card"><span class="no">3</span><p>欄に文章が自動で入ります。入った欄は<b>緑の枠</b>で囲まれます。<small>文章が長すぎる欄は<b>赤い枠</b>になります。間違えたときは、窓の下の「↩︎ 元に戻す」で入れる前に戻せます。</small></p></div>
       <div class="card"><span class="no">4</span><p>内容を確認して、<b>カイポケの保存はご自身で押してください。</b></p></div>
     </div>
-    <h3 style="font-size:22px;margin-top:40px">15.5で変わったこと</h3>
+    <h3 style="font-size:22px;margin-top:40px">15.6で変わったこと</h3>
     <div class="cards">
+      <div class="q"><h3>基本チェックリストに対応</h3><p>「0. はい」「1. いいえ」のように番号がついた丸いボタンも選べます。身長・体重も入ります。</p></div>
       <div class="q"><h3>予防プランのサービスの欄</h3><p>予防プラン3枚目の「本人の取組」「家族・地域の支援」「介護保険サービス」の行ごとに、「*1（はい／いいえ）」「サービス種別」「サービス提供者」と、その横のドロップダウン、「頻度」「期間」にも入ります。サービス種別は、頭に「予」のついた予防の選択肢（予通所リハ・予福祉用具など）を選びます。デイサービス・ヘルパーは「通所独自」「訪問独自」を選びます。「デイケア」「福祉用具レンタル」などの呼び名でも選べます。</p></div>
       <div class="q"><h3>利用者基本情報に対応</h3><p>要支援の利用者基本情報の表・裏に入れられるようになりました。見出しの右や「浴室（○有 ○無）」のような丸いボタンも選びます。</p></div>
       <div class="q"><h3>サービス評価表に対応</h3><p>目標を選んだあとの画面で押すと、AIの文章の中からその目標の分を探して、目標達成状況・達成／未達成・原因（2つ）・今後の方針に入れます。「達成」のときは、原因の欄は空のままにします。</p></div>
@@ -290,7 +291,7 @@
   </div>
 </section>
 
-<footer><div class="wrap">カイポケ転記アプリ 15.5　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
+<footer><div class="wrap">カイポケ転記アプリ 15.6　文章はパソコンのブラウザの中だけで処理し、外部には送信しません。保存は必ずご自身で行ってください。</div></footer>
 
 <script>
 function kaipokeTenki() {
@@ -397,7 +398,7 @@ function kaipokeTenki() {
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.5'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.6'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -524,6 +525,8 @@ function kaipokeTenki() {
         if (!pe || pe.closest('[data-kp-panel]') || /^(TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(pe.tagName)) continue;
         var t2 = norm(node.data);
         if (!t2 || t2.length > 120) continue;
+        // 「cm　体重」のように、前の単位などと続いている短い見出しは、後ろが同じなら同じ見出しとみなす
+        if (t2.length > key.length && t2.slice(-key.length) === key && !/[一-龥々ぁ-んァ-ヶー]/.test(t2.charAt(t2.length - key.length - 1))) t2 = key;
         var s2 = similarity(t2, key);
         if (s2 < 3 && Math.min(key.length, t2.length) < 4) continue;
         if (s2 < 0.5) continue;
@@ -843,7 +846,10 @@ function kaipokeTenki() {
     // 「Ⅱa」と「IIa」、全角と半角の違いは同じとみなす
     var nf = function (t) { return t.normalize('NFKC').toUpperCase(); };
     var b = nf(norm(body));
-    return group.filter(function (x) { return nf(radioLabel(x)) === b; })[0] || null;
+    // 「0. はい」「1. いいえ」のように頭に番号がついた選択肢は、番号を外して比べる
+    var strip = function (t) { return t.replace(/^[0-9]+/, ''); };
+    return group.filter(function (x) { return nf(radioLabel(x)) === b; })[0] ||
+      group.filter(function (x) { return strip(nf(radioLabel(x))) === strip(b); })[0] || null;
   }
   // 見出しの右や、同じ行の中にある丸いボタン（例：「相談方法 ○来所 ○電話」「浴室（○有 ○無）」）
   // 見出しの文字のすぐ後ろにある丸いボタンの組を、n 番目まで探して返す

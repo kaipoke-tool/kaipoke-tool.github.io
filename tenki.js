@@ -102,7 +102,7 @@
   head.appendChild(el('span', 'flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#a8f0c0,#30d158 45%,#248a3d);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);'));
   var ttl = el('span', 'flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
   ttl.appendChild(document.createTextNode('カイポケ転記アプリ'));
-  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.5'));
+  ttl.appendChild(el('span', 'font-size:12px;font-weight:500;color:#86868b;margin-left:6px;', '15.6'));
   head.appendChild(ttl);
   var foldBtn = el('button', roundCss, '–');
   var close = el('button', roundCss, '×');
@@ -229,6 +229,8 @@
         if (!pe || pe.closest('[data-kp-panel]') || /^(TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(pe.tagName)) continue;
         var t2 = norm(node.data);
         if (!t2 || t2.length > 120) continue;
+        // 「cm　体重」のように、前の単位などと続いている短い見出しは、後ろが同じなら同じ見出しとみなす
+        if (t2.length > key.length && t2.slice(-key.length) === key && !/[一-龥々ぁ-んァ-ヶー]/.test(t2.charAt(t2.length - key.length - 1))) t2 = key;
         var s2 = similarity(t2, key);
         if (s2 < 3 && Math.min(key.length, t2.length) < 4) continue;
         if (s2 < 0.5) continue;
@@ -548,7 +550,10 @@
     // 「Ⅱa」と「IIa」、全角と半角の違いは同じとみなす
     var nf = function (t) { return t.normalize('NFKC').toUpperCase(); };
     var b = nf(norm(body));
-    return group.filter(function (x) { return nf(radioLabel(x)) === b; })[0] || null;
+    // 「0. はい」「1. いいえ」のように頭に番号がついた選択肢は、番号を外して比べる
+    var strip = function (t) { return t.replace(/^[0-9]+/, ''); };
+    return group.filter(function (x) { return nf(radioLabel(x)) === b; })[0] ||
+      group.filter(function (x) { return strip(nf(radioLabel(x))) === strip(b); })[0] || null;
   }
   // 見出しの右や、同じ行の中にある丸いボタン（例：「相談方法 ○来所 ○電話」「浴室（○有 ○無）」）
   // 見出しの文字のすぐ後ろにある丸いボタンの組を、n 番目まで探して返す
